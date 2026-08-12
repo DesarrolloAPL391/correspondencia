@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Correspondencia</title>
+  <meta name="theme-color" content="#1d4ed8">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="css/styles.css">
+  <script>
+    // Aplica el tema guardado ANTES de pintar la página, para evitar un
+    // parpadeo del tema equivocado. Por defecto: claro (no sigue el sistema).
+    (function () {
+      try {
+        var theme = localStorage.getItem('correspondencia-theme') || 'light';
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">📬 Correspondencia</a>
+    <div class="topbar-right">
+      <nav id="nav"></nav>
+      <button id="theme-toggle" type="button" class="theme-toggle" aria-label="Cambiar tema"></button>
+    </div>
+  </header>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <main id="app"></main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Configuración local de Claude Code (puede contener historial de comandos
+# con datos sensibles usados durante el desarrollo) — nunca se sube.
+.claude/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db

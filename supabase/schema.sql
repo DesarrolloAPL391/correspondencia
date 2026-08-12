@@ -1,0 +1,360 @@
+-- ============================================================
+-- Esquema de base de datos: PWA de Correspondencia (Radicados)
+-- Ejecutar completo, una sola vez, en el SQL Editor de Supabase.
+-- ============================================================
+
+-- ============ Extensiones y tablas base ============
+create extension if not exists pgcrypto;
+
+create table public.areas (
+  id uuid primary key default gen_random_uuid(),
+  nombre text unique not null,
+  activo boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  nombre_completo text,
+  area_id uuid references public.areas(id) on delete restrict,
+  rol text not null default 'usuario' check (rol in ('admin','usuario')),
+  created_at timestamptz not null default now()
+);
+
+create table public.contadores_radicado (
+  id bigserial primary key,
+  tipo text not null check (tipo in ('entrada','salida')),
+  anio int not null,
+  ultimo_numero int not null default 0,
+  unique (tipo, anio)
+);
+
+create table public.radicados (
+  id uuid primary key default gen_random_uuid(),
+  numero_radicado text unique,
+  tipo text not null check (tipo in ('entrada','salida')),
+  anio int,
+  consecutivo int,
+  fecha_radicado timestamptz not null default now(),
+  remitente text,
+  destinatario text,
+  asunto text not null,
+  medio_recepcion text,
+  area_origen_id uuid references public.areas(id) on delete restrict,
+  area_actual_id uuid not null references public.areas(id) on delete restrict,
+  estado text not null default 'pendiente' check (estado in ('pendiente','en_tramite','respondido','cerrado')),
+  observaciones text,
+  creado_por uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tipo, anio, consecutivo)
+);
+
+create table public.radicado_movimientos (
+  id uuid primary key default gen_random_uuid(),
+  radicado_id uuid not null references public.radicados(id) on delete cascade,
+  area_anterior_id uuid references public.areas(id),
+  area_nueva_id uuid references public.areas(id),
+  estado_anterior text,
+  estado_nuevo text,
+  comentario text,
+  usuario_id uuid references public.profiles(id),
+  created_at timestamptz not null default now()
+);
+
+create table public.radicado_adjuntos (
+  id uuid primary key default gen_random_uuid(),
+  radicado_id uuid not null references public.radicados(id) on delete cascade,
+  nombre_archivo text not null,
+  ruta_storage text not null,
+  tipo_mime text,
+  tamano_bytes bigint,
+  subido_por uuid references public.profiles(id),
+  created_at timestamptz not null default now()
+);
+
+create index idx_radicados_area_actual on public.radicados(area_actual_id);
+create index idx_radicados_estado on public.radicados(estado);
+create index idx_radicados_tipo_anio on public.radicados(tipo, anio);
+create index idx_movimientos_radicado on public.radicado_movimientos(radicado_id);
+create index idx_adjuntos_radicado on public.radicado_adjuntos(radicado_id);
+
+insert into public.areas (nombre) values
+  ('Gerencia'), ('Gestión Humana'), ('Contabilidad'), ('Operaciones'), ('Taller'),
+  ('Seguridad Vial'), ('Seguridad y Salud en el Trabajo'), ('Procesos Disciplinarios'),
+  ('Recepción');
+
+-- ============ Funciones auxiliares (evitan recursión RLS) ============
+create or replace function public.is_admin()
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and rol = 'admin');
+$$;
+
+create or replace function public.mi_area_id()
+returns uuid
+language sql stable security definer set search_path = public
+as $$
+  select area_id from public.profiles where id = auth.uid();
+$$;
+
+create or replace function public.puede_gestionar_radicado(p_radicado_id uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.radicados r
+    where r.id = p_radicado_id
+      and (r.area_actual_id = public.mi_area_id()
+           or r.creado_por = auth.uid()
+           or public.is_admin())
+  );
+$$;
+
+-- ============ Alta automática de perfil al registrarse ============
+-- NOTA: este proyecto Supabase es compartido con otra aplicación (flota/despachos)
+-- que ya define public.handle_new_user() y el trigger on_auth_user_created sobre
+-- auth.users. Se usan nombres propios (sufijo _correspondencia) para coexistir sin
+-- tocar ni reemplazar los objetos de la otra app; ambos triggers se ejecutan de
+-- forma independiente en cada alta de usuario.
+create or replace function public.handle_new_user_correspondencia()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  insert into public.profiles (id, nombre_completo, area_id, rol)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'nombre_completo', new.email),
+    nullif(new.raw_user_meta_data->>'area_id', '')::uuid,
+    'usuario'
+  );
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created_correspondencia
+after insert on auth.users
+for each row execute function public.handle_new_user_correspondencia();
+
+-- ============ Numeración atómica ============
+create or replace function public.generar_numero_radicado(p_tipo text, p_anio int)
+returns table(numero int, numero_formateado text)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_numero int;
+  v_prefijo text;
+begin
+  if p_tipo not in ('entrada','salida') then
+    raise exception 'Tipo de radicado inválido: %', p_tipo;
+  end if;
+
+  insert into public.contadores_radicado (tipo, anio, ultimo_numero)
+  values (p_tipo, p_anio, 1)
+  on conflict (tipo, anio)
+  do update set ultimo_numero = public.contadores_radicado.ultimo_numero + 1
+  returning ultimo_numero into v_numero;
+
+  v_prefijo := case p_tipo when 'entrada' then 'ENT' else 'SAL' end;
+  return query select v_numero, format('%s-%s-%s', p_anio, v_prefijo, lpad(v_numero::text, 4, '0'));
+end;
+$$;
+
+revoke execute on function public.generar_numero_radicado(text, int) from public;
+
+-- ============ Triggers de radicados (numeración + inmutabilidad + historial) ============
+create or replace function public.trg_radicados_before_insert()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_anio int;
+  v_numero int;
+  v_formateado text;
+begin
+  new.fecha_radicado := coalesce(new.fecha_radicado, now());
+  v_anio := extract(year from new.fecha_radicado)::int;
+
+  select numero, numero_formateado into v_numero, v_formateado
+  from public.generar_numero_radicado(new.tipo, v_anio);
+
+  new.anio := v_anio;
+  new.consecutivo := v_numero;
+  new.numero_radicado := v_formateado;
+  new.estado := 'pendiente';
+  new.creado_por := auth.uid();
+  new.created_at := now();
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+create trigger trg_radicados_before_insert
+before insert on public.radicados
+for each row execute function public.trg_radicados_before_insert();
+
+create or replace function public.trg_radicados_before_update()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  new.numero_radicado := old.numero_radicado;
+  new.tipo := old.tipo;
+  new.anio := old.anio;
+  new.consecutivo := old.consecutivo;
+  new.fecha_radicado := old.fecha_radicado;
+  new.creado_por := old.creado_por;
+  new.created_at := old.created_at;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+create trigger trg_radicados_before_update
+before update on public.radicados
+for each row execute function public.trg_radicados_before_update();
+
+create or replace function public.trg_radicados_historial()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_comentario text;
+begin
+  if (new.area_actual_id is distinct from old.area_actual_id)
+     or (new.estado is distinct from old.estado) then
+    v_comentario := nullif(current_setting('app.movimiento_comentario', true), '');
+    insert into public.radicado_movimientos
+      (radicado_id, area_anterior_id, area_nueva_id, estado_anterior, estado_nuevo, comentario, usuario_id)
+    values
+      (new.id, old.area_actual_id, new.area_actual_id, old.estado, new.estado, v_comentario, auth.uid());
+    perform set_config('app.movimiento_comentario', '', true);
+  end if;
+  return new;
+end;
+$$;
+
+create trigger trg_radicados_after_update
+after update on public.radicados
+for each row execute function public.trg_radicados_historial();
+
+-- ============ RPC para reasignar/cambiar estado (con comentario) ============
+create or replace function public.reasignar_radicado(
+  p_radicado_id uuid,
+  p_area_nueva_id uuid default null,
+  p_estado_nuevo text default null,
+  p_comentario text default null
+)
+returns public.radicados
+language plpgsql security invoker set search_path = public
+as $$
+declare
+  v_row public.radicados;
+begin
+  perform set_config('app.movimiento_comentario', coalesce(p_comentario, ''), true);
+
+  update public.radicados
+  set area_actual_id = coalesce(p_area_nueva_id, area_actual_id),
+      estado = coalesce(p_estado_nuevo, estado)
+  where id = p_radicado_id
+  returning * into v_row;
+
+  if not found then
+    raise exception 'Radicado no encontrado o sin permisos para modificarlo';
+  end if;
+
+  return v_row;
+end;
+$$;
+
+grant execute on function public.reasignar_radicado(uuid, uuid, text, text) to authenticated;
+
+-- ============ RLS ============
+alter table public.areas enable row level security;
+alter table public.profiles enable row level security;
+alter table public.contadores_radicado enable row level security;
+alter table public.radicados enable row level security;
+alter table public.radicado_movimientos enable row level security;
+alter table public.radicado_adjuntos enable row level security;
+
+-- select abierto también a "anon": el formulario de registro necesita listar
+-- las áreas ANTES de que el usuario tenga sesión; el nombre de un área no es
+-- información sensible.
+create policy areas_select on public.areas for select to authenticated, anon using (true);
+create policy areas_admin_write on public.areas for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+create policy profiles_select on public.profiles for select to authenticated using (true);
+create policy profiles_update on public.profiles for update to authenticated
+  using (id = auth.uid() or public.is_admin())
+  with check (id = auth.uid() or public.is_admin());
+
+create or replace function public.protect_profile_fields()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    new.rol := old.rol;
+    new.area_id := old.area_id;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger trg_protect_profile_fields
+before update on public.profiles
+for each row execute function public.protect_profile_fields();
+
+revoke all on public.contadores_radicado from authenticated, anon;
+
+create policy radicados_select on public.radicados for select to authenticated using (true);
+create policy radicados_insert on public.radicados for insert to authenticated with check (true);
+create policy radicados_update on public.radicados for update to authenticated
+  using (public.puede_gestionar_radicado(id))
+  with check (true);
+
+create policy movimientos_select on public.radicado_movimientos for select to authenticated using (true);
+
+create policy adjuntos_select on public.radicado_adjuntos for select to authenticated using (true);
+create policy adjuntos_insert on public.radicado_adjuntos for insert to authenticated
+  with check (public.puede_gestionar_radicado(radicado_id));
+create policy adjuntos_delete on public.radicado_adjuntos for delete to authenticated
+  using (public.puede_gestionar_radicado(radicado_id));
+
+create or replace function public.trg_adjuntos_before_insert()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  new.subido_por := auth.uid();
+  new.created_at := now();
+  return new;
+end;
+$$;
+
+create trigger trg_adjuntos_before_insert
+before insert on public.radicado_adjuntos
+for each row execute function public.trg_adjuntos_before_insert();
+
+-- ============ Storage: bucket privado + políticas ============
+insert into storage.buckets (id, name, public)
+values ('adjuntos', 'adjuntos', false)
+on conflict (id) do nothing;
+
+create policy adjuntos_storage_select on storage.objects for select to authenticated
+  using (bucket_id = 'adjuntos');
+create policy adjuntos_storage_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'adjuntos');
+create policy adjuntos_storage_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'adjuntos');
+
+-- ============================================================
+-- Promoción manual del primer administrador (ejecutar aparte,
+-- DESPUÉS de que ese usuario se haya registrado en la app):
+--
+--   update public.profiles set rol = 'admin'
+--   where id = (select id from auth.users where email = 'correo-del-admin@empresa.com');
+-- ============================================================

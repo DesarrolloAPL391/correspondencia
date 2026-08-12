@@ -1,0 +1,31 @@
+export function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function formatFecha(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+const ESTADOS = {
+  pendiente: 'Pendiente',
+  en_tramite: 'En trámite',
+  respondido: 'Respondido',
+  cerrado: 'Cerrado',
+};
+
+export function formatEstado(estado) {
+  return ESTADOS[estado] ?? estado ?? '';
+}
+
+const TIPOS = { entrada: 'Entrada', salida: 'Salida' };
+
+export function formatTipo(tipo) {
+  return TIPOS[tipo] ?? tipo ?? '';
+}
