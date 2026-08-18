@@ -119,7 +119,13 @@ registerRoute('/administracion', renderAdministracion, { adminOnly: true });
 async function bootstrap() {
   setupThemeToggle();
 
-  await refreshSession();
+  try {
+    await refreshSession();
+  } catch (err) {
+    // Nunca dejar la app en blanco por un fallo al restaurar sesión/perfil:
+    // en el peor caso, se sigue como si no hubiera sesión.
+    console.error('No se pudo restaurar la sesión:', err);
+  }
   renderNav();
   subscribe(renderNav);
 

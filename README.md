@@ -12,7 +12,7 @@ Auth + Storage).
    las tablas, funciones, triggers, políticas RLS y siembra las áreas
    iniciales (Gerencia, Gestión Humana, Contabilidad, Operaciones, Taller,
    Seguridad Vial, Seguridad y Salud en el Trabajo, Procesos Disciplinarios,
-   Recepción).
+   Recepción, Desarrollo Tecnológico).
 2. Ve a **Storage** y confirma que exista el bucket `adjuntos` marcado como
    **privado** (el script lo crea, pero si no aparece en el dashboard créalo
    manualmente ahí con "Public" desmarcado; las políticas ya quedaron
@@ -124,7 +124,29 @@ año, por separado para entrada y salida.
   Supabase (Authentication → Hooks) — no es necesario para el uso interno,
   pero queda documentado aquí como mejora opcional.
 
-## 7. Prueba end-to-end sugerida
+## 7. Notificación por webhook (Pabbly Connect)
+
+Al crear cualquier radicado (entrada o salida), un trigger `AFTER INSERT` en
+Postgres (`trg_radicados_notificar_webhook`, ver el final de
+[`supabase/schema.sql`](supabase/schema.sql)) envía automáticamente un `POST`
+a un webhook externo con los datos del radicado, incluyendo un campo `html`
+ya formateado (tarjeta con número, asunto, remitente/destinatario, área,
+fecha y un botón "Ver radicado") listo para usarse como cuerpo de un correo
+en un escenario de Pabbly Connect u otra herramienta de automatización.
+
+- La URL del webhook **vive únicamente en la base de datos** (dentro de la
+  función, en el proyecto de Supabase), nunca en este repositorio ni en el
+  código del cliente — así no queda expuesta en el repo público de GitHub.
+- Requiere la extensión `pg_net` (`create extension if not exists pg_net;`),
+  ya habilitada en el proyecto de producción.
+- El envío es asíncrono (no bloquea la creación del radicado) y cualquier
+  falla del webhook se ignora silenciosamente: nunca puede impedir que se
+  cree un radicado.
+- Para cambiar la URL del webhook, edita la línea `url := '...'` dentro de
+  `trg_radicados_notificar_webhook` directamente en el SQL Editor de
+  Supabase.
+
+## 8. Prueba end-to-end sugerida
 
 1. Ejecuta `schema.sql`; confirma las 9 áreas y las 6 tablas con RLS activo.
 2. Confirma el bucket `adjuntos` (privado).

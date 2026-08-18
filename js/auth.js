@@ -23,7 +23,12 @@ export async function signOut() {
 
 export async function getSession() {
   const { data, error } = await supabase.auth.getSession();
-  if (error) throw error;
+  if (error) {
+    // Una sesión guardada inválida o vencida no debe bloquear el arranque de
+    // la app: se trata como "sin sesión" y se muestra el login normalmente.
+    console.error('No se pudo restaurar la sesión:', error);
+    return null;
+  }
   return data.session;
 }
 

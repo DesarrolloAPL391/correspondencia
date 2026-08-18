@@ -82,7 +82,7 @@ create index idx_adjuntos_radicado on public.radicado_adjuntos(radicado_id);
 insert into public.areas (nombre) values
   ('Gerencia'), ('Gestión Humana'), ('Contabilidad'), ('Operaciones'), ('Taller'),
   ('Seguridad Vial'), ('Seguridad y Salud en el Trabajo'), ('Procesos Disciplinarios'),
-  ('Recepción');
+  ('Recepción'), ('Desarrollo Tecnológico');
 
 -- ============ Funciones auxiliares (evitan recursión RLS) ============
 create or replace function public.is_admin()
@@ -355,6 +355,106 @@ create policy adjuntos_storage_delete on storage.objects for delete to authentic
 -- Promoción manual del primer administrador (ejecutar aparte,
 -- DESPUÉS de que ese usuario se haya registrado en la app):
 --
+--   alter table public.profiles disable trigger trg_protect_profile_fields;
 --   update public.profiles set rol = 'admin'
 --   where id = (select id from auth.users where email = 'correo-del-admin@empresa.com');
+--   alter table public.profiles enable trigger trg_protect_profile_fields;
+--
+-- (el trigger trg_protect_profile_fields revierte cambios de rol/área hechos
+-- por alguien que no es admin; como todavía no existe ningún admin, hay que
+-- desactivarlo temporalmente solo para esta promoción inicial).
 -- ============================================================
+
+-- ============================================================
+-- Notificación por webhook (opcional) al crear un radicado.
+-- Envía un POST con un payload JSON (incluye un campo "html" ya formateado,
+-- listo para usar como cuerpo de un correo) a un webhook externo, por
+-- ejemplo un escenario de Pabbly Connect que reenvía el aviso por correo.
+--
+-- IMPORTANTE: reemplaza 'REEMPLAZA_CON_TU_WEBHOOK_URL' por tu URL real solo
+-- en el proyecto de Supabase (SQL Editor), nunca la subas a este repositorio
+-- público — por eso aquí queda solo el placeholder. Requiere la extensión
+-- pg_net (créala una vez con: create extension if not exists pg_net;).
+-- ============================================================
+create or replace function public.trg_radicados_notificar_webhook()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_area text;
+  v_contacto_label text;
+  v_contacto_valor text;
+  v_color text;
+  v_tipo_label text;
+  v_url text;
+  v_html text;
+  v_payload jsonb;
+begin
+  select nombre into v_area from public.areas where id = new.area_actual_id;
+
+  if new.tipo = 'entrada' then
+    v_tipo_label := 'Nuevo radicado de entrada';
+    v_color := '#0f9d58';
+    v_contacto_label := 'Remitente';
+    v_contacto_valor := coalesce(new.remitente, '—');
+  else
+    v_tipo_label := 'Nuevo radicado de salida';
+    v_color := '#1a73e8';
+    v_contacto_label := 'Destinatario';
+    v_contacto_valor := coalesce(new.destinatario, '—');
+  end if;
+
+  v_url := 'https://desarrolloapl391.github.io/correspondencia/#/radicados/' || new.id::text;
+
+  v_html :=
+    '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">' ||
+      '<div style="background:' || v_color || ';padding:20px 24px;">' ||
+        '<p style="margin:0;color:#ffffff;font-size:13px;letter-spacing:.05em;text-transform:uppercase;opacity:.85;">' || v_tipo_label || '</p>' ||
+        '<h1 style="margin:4px 0 0;color:#ffffff;font-size:22px;">' || new.numero_radicado || '</h1>' ||
+      '</div>' ||
+      '<div style="padding:24px;background:#ffffff;">' ||
+        '<table style="width:100%;border-collapse:collapse;font-size:14px;color:#374151;">' ||
+          '<tr><td style="padding:6px 0;color:#6b7280;width:140px;">Asunto</td><td style="padding:6px 0;font-weight:600;">' || coalesce(new.asunto,'—') || '</td></tr>' ||
+          '<tr><td style="padding:6px 0;color:#6b7280;">' || v_contacto_label || '</td><td style="padding:6px 0;">' || v_contacto_valor || '</td></tr>' ||
+          '<tr><td style="padding:6px 0;color:#6b7280;">Área</td><td style="padding:6px 0;">' || coalesce(v_area,'—') || '</td></tr>' ||
+          '<tr><td style="padding:6px 0;color:#6b7280;">Fecha</td><td style="padding:6px 0;">' || to_char(new.fecha_radicado, 'DD/MM/YYYY HH24:MI') || '</td></tr>' ||
+          '<tr><td style="padding:6px 0;color:#6b7280;">Estado</td><td style="padding:6px 0;"><span style="background:#fef3c7;color:#92400e;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;">Pendiente</span></td></tr>' ||
+        '</table>' ||
+        '<div style="margin-top:20px;text-align:center;">' ||
+          '<a href="' || v_url || '" style="display:inline-block;background:' || v_color || ';color:#ffffff;text-decoration:none;padding:10px 22px;border-radius:8px;font-size:14px;font-weight:600;">Ver radicado</a>' ||
+        '</div>' ||
+      '</div>' ||
+    '</div>';
+
+  v_payload := jsonb_build_object(
+    'tipo', new.tipo,
+    'numero_radicado', new.numero_radicado,
+    'asunto', new.asunto,
+    'contacto_label', v_contacto_label,
+    'contacto_valor', v_contacto_valor,
+    'area', v_area,
+    'fecha', to_char(new.fecha_radicado, 'DD/MM/YYYY HH24:MI'),
+    'estado', new.estado,
+    'url', v_url,
+    'html', v_html
+  );
+
+  perform net.http_post(
+    url := 'REEMPLAZA_CON_TU_WEBHOOK_URL',
+    body := v_payload,
+    params := '{}'::jsonb,
+    headers := jsonb_build_object('Content-Type', 'application/json'),
+    timeout_milliseconds := 5000
+  );
+
+  return new;
+exception when others then
+  -- Cualquier fallo (webhook caído, red, etc.) NUNCA debe impedir crear el radicado.
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_radicados_notificar_webhook on public.radicados;
+create trigger trg_radicados_notificar_webhook
+after insert on public.radicados
+for each row execute function public.trg_radicados_notificar_webhook();
