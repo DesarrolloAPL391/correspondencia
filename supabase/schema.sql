@@ -310,15 +310,20 @@ for each row execute function public.protect_profile_fields();
 
 revoke all on public.contadores_radicado from authenticated, anon;
 
-create policy radicados_select on public.radicados for select to authenticated using (true);
+-- SELECT restringido: cada quien ve solo los radicados de su propia área o
+-- que haya creado; los admins (Gerencia y Desarrollo Tecnológico) ven todo.
+create policy radicados_select on public.radicados for select to authenticated
+  using (public.puede_gestionar_radicado(id));
 create policy radicados_insert on public.radicados for insert to authenticated with check (true);
 create policy radicados_update on public.radicados for update to authenticated
   using (public.puede_gestionar_radicado(id))
   with check (true);
 
-create policy movimientos_select on public.radicado_movimientos for select to authenticated using (true);
+create policy movimientos_select on public.radicado_movimientos for select to authenticated
+  using (public.puede_gestionar_radicado(radicado_id));
 
-create policy adjuntos_select on public.radicado_adjuntos for select to authenticated using (true);
+create policy adjuntos_select on public.radicado_adjuntos for select to authenticated
+  using (public.puede_gestionar_radicado(radicado_id));
 create policy adjuntos_insert on public.radicado_adjuntos for insert to authenticated
   with check (public.puede_gestionar_radicado(radicado_id));
 create policy adjuntos_delete on public.radicado_adjuntos for delete to authenticated

@@ -104,9 +104,10 @@ año, por separado para entrada y salida.
 ## 6. Seguridad (resumen)
 
 - Todas las tablas tienen RLS habilitado. La visibilidad de lectura
-  (`SELECT`) es abierta a cualquier usuario autenticado, a propósito, porque
-  se pidió un sistema de control/auditoría interno (no un sistema con
-  compartimentos estrictos por área).
+  (`SELECT`) de radicados, sus adjuntos y su historial está restringida por
+  área: cada usuario solo ve los radicados de su propia área o los que él
+  mismo creó. Los usuarios con rol `admin` (Gerencia y Desarrollo
+  Tecnológico) ven absolutamente todo, sin restricción.
 - Cambiar de área/estado un radicado (`UPDATE`) solo lo puede hacer quien
   pertenece al área actual del radicado, quien lo creó, o un admin — esto se
   hace vía la función `reasignar_radicado` (RPC) o directamente por
