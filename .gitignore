@@ -2,6 +2,13 @@
 # con datos sensibles usados durante el desarrollo) — nunca se sube.
 .claude/
 
+# Datos sensibles de empleados (cédulas, correos, cargos) o credenciales
+# generadas — nunca deben subirse a este repositorio público.
+DATOS_ADMINISTRATIVOS_APL.csv
+Credenciales_Correspondencia.xlsx
+credenciales*.xlsx
+credenciales*.csv
+
 # Archivos de sistema
 .DS_Store
 Thumbs.db

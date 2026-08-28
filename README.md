@@ -12,7 +12,7 @@ Auth + Storage).
    las tablas, funciones, triggers, políticas RLS y siembra las áreas
    iniciales (Gerencia, Gestión Humana, Contabilidad, Operaciones, Taller,
    Seguridad Vial, Seguridad y Salud en el Trabajo, Procesos Disciplinarios,
-   Recepción, Desarrollo Tecnológico).
+   Recepción, Desarrollo Tecnológico, Control y Despacho).
 2. Ve a **Storage** y confirma que exista el bucket `adjuntos` marcado como
    **privado** (el script lo crea, pero si no aparece en el dashboard créalo
    manualmente ahí con "Public" desmarcado; las políticas ya quedaron

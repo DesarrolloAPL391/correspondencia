@@ -82,7 +82,7 @@ create index idx_adjuntos_radicado on public.radicado_adjuntos(radicado_id);
 insert into public.areas (nombre) values
   ('Gerencia'), ('Gestión Humana'), ('Contabilidad'), ('Operaciones'), ('Taller'),
   ('Seguridad Vial'), ('Seguridad y Salud en el Trabajo'), ('Procesos Disciplinarios'),
-  ('Recepción'), ('Desarrollo Tecnológico');
+  ('Recepción'), ('Desarrollo Tecnológico'), ('Control y Despacho');
 
 -- ============ Funciones auxiliares (evitan recursión RLS) ============
 create or replace function public.is_admin()
