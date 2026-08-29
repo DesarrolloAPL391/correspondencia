@@ -2,7 +2,7 @@
 // de SHELL_FILES (css, js, html, manifest, íconos). Si no se sube, los
 // navegadores y el PWA instalado siguen sirviendo los archivos viejos desde
 // caché indefinidamente, aunque el código fuente ya haya cambiado.
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.4.1';
 
 const CACHE_NAME = `correspondencia-shell-v${APP_VERSION}`;
 const RUNTIME_CACHE = `correspondencia-runtime-v${APP_VERSION}`;

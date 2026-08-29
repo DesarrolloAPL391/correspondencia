@@ -9,7 +9,7 @@ import { getAppContainer } from '../utils/dom.js';
 import { rules, setupValidation, setFormError, clearFormError } from '../utils/validation.js';
 
 export async function renderRegistro() {
-  getAppContainer().innerHTML = '<div class="auth-card"><h1>Crear cuenta</h1><p>Cargando áreas...</p></div>';
+  getAppContainer().innerHTML = '<div class="auth-card"><div class="auth-card-icon">📬</div><h1>Crear cuenta</h1><p>Cargando áreas...</p></div>';
 
   let areas = [];
   try {
@@ -20,7 +20,9 @@ export async function renderRegistro() {
 
   getAppContainer().innerHTML = `
     <div class="auth-card">
+      <div class="auth-card-icon">📬</div>
       <h1>Crear cuenta</h1>
+      <p class="auth-card-subtitle">Regístrate con tu área de trabajo</p>
       <form id="form-registro" novalidate>
         <label>Nombre completo<input type="text" name="nombre"></label>
         <label>Área

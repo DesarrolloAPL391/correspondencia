@@ -8,7 +8,9 @@ import { rules, setupValidation, setFormError, clearFormError } from '../utils/v
 export async function renderLogin() {
   getAppContainer().innerHTML = `
     <div class="auth-card">
+      <div class="auth-card-icon">📬</div>
       <h1>Ingresar</h1>
+      <p class="auth-card-subtitle">Radicados de entrada y salida</p>
       <form id="form-login" novalidate>
         <label>Correo<input type="email" name="email" autocomplete="username"></label>
         <label>Contraseña<input type="password" name="password" autocomplete="current-password"></label>
