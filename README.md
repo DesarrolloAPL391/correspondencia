@@ -93,25 +93,63 @@ supabase/
 
 ## 5. Cómo funciona la numeración de radicados
 
-Cada radicado se crea con `tipo` (`entrada`/`salida`) y el propio Postgres
-(no el cliente) le asigna el número: un trigger `BEFORE INSERT` llama a la
-función `generar_numero_radicado`, que usa un `INSERT ... ON CONFLICT DO
+Cada radicado se crea con `tipo` (`entrada`/`salida`/`comunicado`) y el propio
+Postgres (no el cliente) le asigna el número: un trigger `BEFORE INSERT` llama
+a la función `generar_numero_radicado`, que usa un `INSERT ... ON CONFLICT DO
 UPDATE ... RETURNING` atómico sobre `contadores_radicado` para nunca repetir
 ni saltar números, incluso si dos radicados se crean al mismo tiempo. El
-formato es `AAAA-ENT-0001` / `AAAA-SAL-0001` y el consecutivo reinicia cada
-año, por separado para entrada y salida.
+formato es `AAAA-ENT-0001` / `AAAA-SAL-0001` / `AAAA-COM-0001` y el
+consecutivo reinicia cada año, por separado para cada tipo.
 
-## 6. Seguridad (resumen)
+## 6. Comunicados y flujo de aprobación
+
+Un **comunicado** es un tercer tipo de radicado (junto a entrada/salida) para
+anuncios internos que necesitan revisión antes de publicarse:
+
+1. Cualquier usuario, desde cualquier área, crea el comunicado en
+   **"Comunicado"** en el menú y adjunta un **borrador** (PDF o Word) — queda
+   guardado con `estado_aprobacion = 'pendiente'` y el adjunto marcado con
+   `categoria = 'borrador'`.
+2. Solo la cuenta (o cuentas) con el permiso `es_aprobador_comunicados` en su
+   perfil ve la sección **"Aprobación del comunicado"** en el detalle, donde
+   puede **aprobar** (subiendo la versión final, `categoria = 'final'`) o
+   **rechazar**, con un comentario opcional. Esto se hace vía la función
+   `decidir_comunicado` (RPC), nunca editando la fila directamente — un
+   trigger revierte cualquier cambio a `estado_aprobacion` hecho por alguien
+   sin ese permiso, incluso si edita la tabla por fuera de la app.
+3. La decisión y el comentario quedan en el historial del radicado, igual que
+   los cambios de área/estado.
+
+Por defecto **nadie** tiene `es_aprobador_comunicados`; se activa a mano por
+SQL (ver el bloque "Habilitar la aprobación de comunicados" al final de
+[`supabase/schema.sql`](supabase/schema.sql)), normalmente solo para la
+cuenta de Gerencia.
+
+## 7. Seguridad (resumen)
 
 - Todas las tablas tienen RLS habilitado. La visibilidad de lectura
   (`SELECT`) de radicados, sus adjuntos y su historial está restringida por
   área: cada usuario solo ve los radicados de su propia área o los que él
-  mismo creó. Los usuarios con rol `admin` (Gerencia y Desarrollo
-  Tecnológico) ven absolutamente todo, sin restricción.
+  mismo creó. Los usuarios con rol `admin` ven absolutamente todo, sin
+  restricción.
+  > **Detalle técnico importante**: esa política de `SELECT` compara las
+  > columnas de la fila directamente (`area_actual_id = mi_area_id() or ...`)
+  > en vez de reutilizar la función `puede_gestionar_radicado(id)` (que sí se
+  > usa para `UPDATE`). Volver a consultar `radicados` por `id` desde dentro
+  > de una política de `SELECT` sobre esa misma tabla rompe `INSERT ...
+  > RETURNING`: Postgres no ve la fila recién insertada en esa sub-consulta y
+  > rechaza la respuesta con "new row violates row-level security policy",
+  > aunque la fila sí cumpliría la condición. Si necesitas tocar esta
+  > política, mantén la comparación inline.
 - Cambiar de área/estado un radicado (`UPDATE`) solo lo puede hacer quien
   pertenece al área actual del radicado, quien lo creó, o un admin — esto se
   hace vía la función `reasignar_radicado` (RPC) o directamente por
   `update`, ambos caminos están protegidos por la misma política RLS.
+- Solo quien tiene `es_aprobador_comunicados` puede aprobar/rechazar un
+  comunicado o subir su versión final (`categoria = 'final'`) — protegido
+  tanto en la política de `radicado_adjuntos` como en un trigger sobre
+  `radicados` que revierte `estado_aprobacion` si lo cambia cualquier otra
+  persona.
 - Nadie puede auto-asignarse el rol `admin` ni cambiar su propia área: un
   trigger en `profiles` revierte esos campos si quien edita no es admin. El
   alta de perfiles ocurre únicamente vía un trigger sobre `auth.users`, nunca
@@ -125,7 +163,7 @@ año, por separado para entrada y salida.
   Supabase (Authentication → Hooks) — no es necesario para el uso interno,
   pero queda documentado aquí como mejora opcional.
 
-## 7. Notificación por webhook (Pabbly Connect)
+## 8. Notificación por webhook (Pabbly Connect)
 
 Al crear cualquier radicado (entrada o salida), un trigger `AFTER INSERT` en
 Postgres (`trg_radicados_notificar_webhook`, ver el final de
@@ -147,9 +185,9 @@ en un escenario de Pabbly Connect u otra herramienta de automatización.
   `trg_radicados_notificar_webhook` directamente en el SQL Editor de
   Supabase.
 
-## 8. Prueba end-to-end sugerida
+## 9. Prueba end-to-end sugerida
 
-1. Ejecuta `schema.sql`; confirma las 9 áreas y las 6 tablas con RLS activo.
+1. Ejecuta `schema.sql`; confirma las áreas y las tablas con RLS activo.
 2. Confirma el bucket `adjuntos` (privado).
 3. Sirve la app (`npx serve .`) y regístrate como usuario A en un área.
 4. Promuévelo a admin por SQL (paso 3 de este README) y confirma que ve
@@ -167,3 +205,11 @@ en un escenario de Pabbly Connect u otra herramienta de automatización.
 10. Instala la PWA desde el navegador y ábrela en modo standalone.
 11. Desconecta la red y recarga: el shell debe seguir cargando desde caché;
     el banner de "sin conexión" debe aparecer.
+12. Habilita `es_aprobador_comunicados` para A por SQL. Como B: crea un
+    comunicado con un borrador adjunto (sale `2026-COM-0001`).
+13. Como B (sin el permiso): intenta aprobar/rechazar el comunicado por la
+    API directamente → debe fallar; no debe ver la sección de aprobación en
+    la app.
+14. Como A: entra al comunicado, sube la versión final y apruébalo → el
+    estado pasa a "Aprobado", el adjunto final queda marcado como tal, y el
+    historial registra la decisión con el comentario.

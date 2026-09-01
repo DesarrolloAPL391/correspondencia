@@ -18,12 +18,15 @@ create table public.profiles (
   nombre_completo text,
   area_id uuid references public.areas(id) on delete restrict,
   rol text not null default 'usuario' check (rol in ('admin','usuario')),
+  -- Permiso independiente del rol admin: solo quien lo tenga puede aprobar o
+  -- rechazar comunicados y montar su versión final (ver decidir_comunicado).
+  es_aprobador_comunicados boolean not null default false,
   created_at timestamptz not null default now()
 );
 
 create table public.contadores_radicado (
   id bigserial primary key,
-  tipo text not null check (tipo in ('entrada','salida')),
+  tipo text not null check (tipo in ('entrada','salida','comunicado')),
   anio int not null,
   ultimo_numero int not null default 0,
   unique (tipo, anio)
@@ -32,7 +35,7 @@ create table public.contadores_radicado (
 create table public.radicados (
   id uuid primary key default gen_random_uuid(),
   numero_radicado text unique,
-  tipo text not null check (tipo in ('entrada','salida')),
+  tipo text not null check (tipo in ('entrada','salida','comunicado')),
   anio int,
   consecutivo int,
   fecha_radicado timestamptz not null default now(),
@@ -43,6 +46,9 @@ create table public.radicados (
   area_origen_id uuid references public.areas(id) on delete restrict,
   area_actual_id uuid not null references public.areas(id) on delete restrict,
   estado text not null default 'pendiente' check (estado in ('pendiente','en_tramite','respondido','cerrado')),
+  -- Solo aplica a tipo='comunicado': nulo para entrada/salida, 'pendiente' al
+  -- crearse un comunicado, y luego 'aprobado'/'rechazado' vía decidir_comunicado().
+  estado_aprobacion text check (estado_aprobacion in ('pendiente','aprobado','rechazado')),
   observaciones text,
   creado_por uuid references public.profiles(id) on delete set null,
   created_at timestamptz not null default now(),
@@ -57,6 +63,8 @@ create table public.radicado_movimientos (
   area_nueva_id uuid references public.areas(id),
   estado_anterior text,
   estado_nuevo text,
+  estado_aprobacion_anterior text,
+  estado_aprobacion_nuevo text,
   comentario text,
   usuario_id uuid references public.profiles(id),
   created_at timestamptz not null default now()
@@ -69,6 +77,9 @@ create table public.radicado_adjuntos (
   ruta_storage text not null,
   tipo_mime text,
   tamano_bytes bigint,
+  -- Solo se usa en comunicados: 'borrador' (lo sube quien radica) o 'final'
+  -- (la versión aprobada, solo la puede subir quien tiene es_aprobador_comunicados).
+  categoria text check (categoria in ('borrador','final')),
   subido_por uuid references public.profiles(id),
   created_at timestamptz not null default now()
 );
@@ -112,6 +123,17 @@ as $$
   );
 $$;
 
+-- Solo Gerencia (u otra cuenta a la que se le active este permiso) puede
+-- aprobar/rechazar comunicados y montar su versión final.
+create or replace function public.puede_aprobar_comunicados()
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles where id = auth.uid() and es_aprobador_comunicados
+  );
+$$;
+
 -- ============ Alta automática de perfil al registrarse ============
 -- NOTA: este proyecto Supabase es compartido con otra aplicación (flota/despachos)
 -- que ya define public.handle_new_user() y el trigger on_auth_user_created sobre
@@ -147,7 +169,7 @@ declare
   v_numero int;
   v_prefijo text;
 begin
-  if p_tipo not in ('entrada','salida') then
+  if p_tipo not in ('entrada','salida','comunicado') then
     raise exception 'Tipo de radicado inválido: %', p_tipo;
   end if;
 
@@ -157,7 +179,7 @@ begin
   do update set ultimo_numero = public.contadores_radicado.ultimo_numero + 1
   returning ultimo_numero into v_numero;
 
-  v_prefijo := case p_tipo when 'entrada' then 'ENT' else 'SAL' end;
+  v_prefijo := case p_tipo when 'entrada' then 'ENT' when 'salida' then 'SAL' else 'COM' end;
   return query select v_numero, format('%s-%s-%s', p_anio, v_prefijo, lpad(v_numero::text, 4, '0'));
 end;
 $$;
@@ -184,6 +206,7 @@ begin
   new.consecutivo := v_numero;
   new.numero_radicado := v_formateado;
   new.estado := 'pendiente';
+  new.estado_aprobacion := case when new.tipo = 'comunicado' then 'pendiente' else null end;
   new.creado_por := auth.uid();
   new.created_at := now();
   new.updated_at := now();
@@ -208,6 +231,13 @@ begin
   new.creado_por := old.creado_por;
   new.created_at := old.created_at;
   new.updated_at := now();
+  -- Nadie puede aprobar/rechazar su propio comunicado ni el de nadie más
+  -- editando la fila directamente: solo decidir_comunicado() (que exige
+  -- puede_aprobar_comunicados()) puede mover este campo.
+  if new.estado_aprobacion is distinct from old.estado_aprobacion
+     and not public.puede_aprobar_comunicados() then
+    new.estado_aprobacion := old.estado_aprobacion;
+  end if;
   return new;
 end;
 $$;
@@ -224,12 +254,15 @@ declare
   v_comentario text;
 begin
   if (new.area_actual_id is distinct from old.area_actual_id)
-     or (new.estado is distinct from old.estado) then
+     or (new.estado is distinct from old.estado)
+     or (new.estado_aprobacion is distinct from old.estado_aprobacion) then
     v_comentario := nullif(current_setting('app.movimiento_comentario', true), '');
     insert into public.radicado_movimientos
-      (radicado_id, area_anterior_id, area_nueva_id, estado_anterior, estado_nuevo, comentario, usuario_id)
+      (radicado_id, area_anterior_id, area_nueva_id, estado_anterior, estado_nuevo,
+       estado_aprobacion_anterior, estado_aprobacion_nuevo, comentario, usuario_id)
     values
-      (new.id, old.area_actual_id, new.area_actual_id, old.estado, new.estado, v_comentario, auth.uid());
+      (new.id, old.area_actual_id, new.area_actual_id, old.estado, new.estado,
+       old.estado_aprobacion, new.estado_aprobacion, v_comentario, auth.uid());
     perform set_config('app.movimiento_comentario', '', true);
   end if;
   return new;
@@ -271,6 +304,42 @@ $$;
 
 grant execute on function public.reasignar_radicado(uuid, uuid, text, text) to authenticated;
 
+-- ============ RPC para aprobar/rechazar un comunicado ============
+create or replace function public.decidir_comunicado(
+  p_radicado_id uuid,
+  p_decision text,
+  p_comentario text default null
+)
+returns public.radicados
+language plpgsql security invoker set search_path = public
+as $$
+declare
+  v_row public.radicados;
+begin
+  if p_decision not in ('aprobado','rechazado') then
+    raise exception 'Decisión inválida: %', p_decision;
+  end if;
+  if not public.puede_aprobar_comunicados() then
+    raise exception 'No tienes permiso para aprobar comunicados';
+  end if;
+
+  perform set_config('app.movimiento_comentario', coalesce(p_comentario, ''), true);
+
+  update public.radicados
+  set estado_aprobacion = p_decision
+  where id = p_radicado_id and tipo = 'comunicado'
+  returning * into v_row;
+
+  if not found then
+    raise exception 'Comunicado no encontrado';
+  end if;
+
+  return v_row;
+end;
+$$;
+
+grant execute on function public.decidir_comunicado(uuid, text, text) to authenticated;
+
 -- ============ RLS ============
 alter table public.areas enable row level security;
 alter table public.profiles enable row level security;
@@ -299,6 +368,7 @@ begin
   if not public.is_admin() then
     new.rol := old.rol;
     new.area_id := old.area_id;
+    new.es_aprobador_comunicados := old.es_aprobador_comunicados;
   end if;
   return new;
 end;
@@ -311,9 +381,18 @@ for each row execute function public.protect_profile_fields();
 revoke all on public.contadores_radicado from authenticated, anon;
 
 -- SELECT restringido: cada quien ve solo los radicados de su propia área o
--- que haya creado; los admins (Gerencia y Desarrollo Tecnológico) ven todo.
+-- que haya creado; los admins ven todo. IMPORTANTE: esta condición se escribe
+-- inline (no como puede_gestionar_radicado(id), que vuelve a consultar
+-- public.radicados por id) porque un INSERT ... RETURNING sobre esta misma
+-- tabla no ve todavía la fila recién insertada si la política la re-consulta
+-- — Postgres rechaza el RETURNING con "new row violates row-level security
+-- policy" aunque la fila sí cumpliría la condición.
 create policy radicados_select on public.radicados for select to authenticated
-  using (public.puede_gestionar_radicado(id));
+  using (
+    area_actual_id = public.mi_area_id()
+    or creado_por = auth.uid()
+    or public.is_admin()
+  );
 create policy radicados_insert on public.radicados for insert to authenticated with check (true);
 create policy radicados_update on public.radicados for update to authenticated
   using (public.puede_gestionar_radicado(id))
@@ -324,8 +403,14 @@ create policy movimientos_select on public.radicado_movimientos for select to au
 
 create policy adjuntos_select on public.radicado_adjuntos for select to authenticated
   using (public.puede_gestionar_radicado(radicado_id));
+-- La categoría 'final' (versión aprobada de un comunicado) solo la puede
+-- subir quien tiene permiso de aprobar comunicados; cualquier otra categoría
+-- (o ninguna) sigue las reglas normales de gestión del radicado.
 create policy adjuntos_insert on public.radicado_adjuntos for insert to authenticated
-  with check (public.puede_gestionar_radicado(radicado_id));
+  with check (
+    public.puede_gestionar_radicado(radicado_id)
+    and (categoria is distinct from 'final' or public.puede_aprobar_comunicados())
+  );
 create policy adjuntos_delete on public.radicado_adjuntos for delete to authenticated
   using (public.puede_gestionar_radicado(radicado_id));
 
@@ -371,6 +456,17 @@ create policy adjuntos_storage_delete on storage.objects for delete to authentic
 -- ============================================================
 
 -- ============================================================
+-- Habilitar la aprobación de comunicados para una cuenta (ejecutar aparte,
+-- normalmente solo para la Gerencia). Mismo motivo para desactivar el
+-- trigger que en la promoción de admin de arriba:
+--
+--   alter table public.profiles disable trigger trg_protect_profile_fields;
+--   update public.profiles set es_aprobador_comunicados = true
+--   where id = (select id from auth.users where email = 'gerente@empresa.com');
+--   alter table public.profiles enable trigger trg_protect_profile_fields;
+-- ============================================================
+
+-- ============================================================
 -- Notificación por webhook (opcional) al crear un radicado.
 -- Envía un POST con un payload JSON (incluye un campo "html" ya formateado,
 -- listo para usar como cuerpo de un correo) a un webhook externo, por
@@ -402,11 +498,16 @@ begin
     v_color := '#0f9d58';
     v_contacto_label := 'Remitente';
     v_contacto_valor := coalesce(new.remitente, '—');
-  else
+  elsif new.tipo = 'salida' then
     v_tipo_label := 'Nuevo radicado de salida';
     v_color := '#1a73e8';
     v_contacto_label := 'Destinatario';
     v_contacto_valor := coalesce(new.destinatario, '—');
+  else
+    v_tipo_label := 'Nuevo comunicado para aprobación';
+    v_color := '#d81e2c';
+    v_contacto_label := 'Área que emite';
+    v_contacto_valor := coalesce(v_area, '—');
   end if;
 
   v_url := 'https://desarrolloapl391.github.io/correspondencia/#/radicados/' || new.id::text;

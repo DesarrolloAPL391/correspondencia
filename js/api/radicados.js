@@ -11,7 +11,7 @@ export async function listRadicados(filtros = {}) {
     .from('radicados')
     .select(`
       id, numero_radicado, tipo, fecha_radicado, remitente, destinatario,
-      asunto, estado, area_actual_id, areas:area_actual_id(nombre)
+      asunto, estado, estado_aprobacion, area_actual_id, areas:area_actual_id(nombre)
     `)
     .order('created_at', { ascending: false });
 
@@ -75,14 +75,27 @@ export async function reasignarRadicado(id, { areaNuevaId, estadoNuevo, comentar
   return data;
 }
 
+export async function decidirComunicado(id, decision, comentario) {
+  const { data, error } = await supabase.rpc('decidir_comunicado', {
+    p_radicado_id: id,
+    p_decision: decision,
+    p_comentario: comentario ?? null,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function contarRadicados() {
-  const { data, error } = await supabase.from('radicados').select('estado, tipo').limit(1000);
+  const { data, error } = await supabase.from('radicados').select('estado, tipo, estado_aprobacion').limit(1000);
   if (error) throw error;
 
-  const resumen = { total: data.length, porEstado: {}, porTipo: {} };
+  const resumen = { total: data.length, porEstado: {}, porTipo: {}, comunicadosPendientes: 0 };
   for (const row of data) {
     resumen.porEstado[row.estado] = (resumen.porEstado[row.estado] ?? 0) + 1;
     resumen.porTipo[row.tipo] = (resumen.porTipo[row.tipo] ?? 0) + 1;
+    if (row.tipo === 'comunicado' && row.estado_aprobacion === 'pendiente') {
+      resumen.comunicadosPendientes += 1;
+    }
   }
   return resumen;
 }

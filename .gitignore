@@ -9,6 +9,9 @@ Credenciales_Correspondencia.xlsx
 credenciales*.xlsx
 credenciales*.csv
 
+# Archivos de bloqueo temporal de Excel/Word (ej. al tener el archivo abierto)
+~$*
+
 # Archivos de sistema
 .DS_Store
 Thumbs.db

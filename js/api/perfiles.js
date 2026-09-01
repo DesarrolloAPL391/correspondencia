@@ -7,7 +7,7 @@ export async function getMyProfile() {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, nombre_completo, area_id, rol, areas(nombre)')
+    .select('id, nombre_completo, area_id, rol, es_aprobador_comunicados, areas(nombre)')
     .eq('id', user.id)
     .single();
   if (error) throw error;

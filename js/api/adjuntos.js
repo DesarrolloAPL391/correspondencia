@@ -2,7 +2,7 @@ import { supabase } from '../supabaseClient.js';
 
 const BUCKET = 'adjuntos';
 
-export async function subirAdjunto(radicadoId, file) {
+export async function subirAdjunto(radicadoId, file, categoria = null) {
   const ruta = `${radicadoId}/${crypto.randomUUID()}-${file.name}`;
   const { error: uploadError } = await supabase.storage.from(BUCKET).upload(ruta, file);
   if (uploadError) throw uploadError;
@@ -15,6 +15,7 @@ export async function subirAdjunto(radicadoId, file) {
       ruta_storage: ruta,
       tipo_mime: file.type,
       tamano_bytes: file.size,
+      categoria,
     })
     .select()
     .single();

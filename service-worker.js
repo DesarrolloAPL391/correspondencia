@@ -2,7 +2,7 @@
 // de SHELL_FILES (css, js, html, manifest, íconos). Si no se sube, los
 // navegadores y el PWA instalado siguen sirviendo los archivos viejos desde
 // caché indefinidamente, aunque el código fuente ya haya cambiado.
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.6.0';
 
 const CACHE_NAME = `correspondencia-shell-v${APP_VERSION}`;
 const RUNTIME_CACHE = `correspondencia-runtime-v${APP_VERSION}`;
@@ -21,12 +21,14 @@ const SHELL_FILES = [
   './js/theme.js',
   './js/state.js',
   './js/router.js',
+  './js/tourSteps.js',
   './js/utils/dom.js',
   './js/utils/format.js',
   './js/utils/toast.js',
   './js/utils/validation.js',
   './js/utils/dropzone.js',
   './js/utils/fileType.js',
+  './js/utils/tour.js',
   './js/api/areas.js',
   './js/api/perfiles.js',
   './js/api/radicados.js',

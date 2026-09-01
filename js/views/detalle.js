@@ -1,17 +1,23 @@
-import { getRadicadoById, listMovimientos, reasignarRadicado } from '../api/radicados.js';
+import { getRadicadoById, listMovimientos, reasignarRadicado, decidirComunicado } from '../api/radicados.js';
 import { listAdjuntos, subirAdjunto, getSignedUrl, eliminarAdjunto } from '../api/adjuntos.js';
 import { listAreas } from '../api/areas.js';
-import { escapeHtml, formatFecha, formatEstado, formatTipo } from '../utils/format.js';
+import { escapeHtml, formatFecha, formatEstado, formatTipo, formatEstadoAprobacion } from '../utils/format.js';
 import { showToast } from '../utils/toast.js';
 import { getAppContainer } from '../utils/dom.js';
 import { setFormError, clearFormError } from '../utils/validation.js';
 import { initDropzone, dropzoneMarkup } from '../utils/dropzone.js';
 import { fileTypeInfo } from '../utils/fileType.js';
+import { getState } from '../state.js';
+
+const CATEGORIA_LABEL = { borrador: 'Borrador', final: 'Versión final aprobada' };
 
 const ESTADOS = ['pendiente', 'en_tramite', 'respondido', 'cerrado'];
 
 export async function renderDetalle({ id }) {
   getAppContainer().innerHTML = '<p>Cargando radicado...</p>';
+
+  const { profile } = getState();
+  const puedeAprobar = !!profile?.es_aprobador_comunicados;
 
   let radicado, movimientos, adjuntos, areas;
   try {
@@ -30,6 +36,7 @@ export async function renderDetalle({ id }) {
   getAppContainer().innerHTML = `
     <h1>${escapeHtml(radicado.numero_radicado)}
       <span class="badge badge--${radicado.estado}">${formatEstado(radicado.estado)}</span>
+      ${radicado.tipo === 'comunicado' ? `<span class="badge badge--aprobacion-${radicado.estado_aprobacion}">${formatEstadoAprobacion(radicado.estado_aprobacion)}</span>` : ''}
     </h1>
     <section class="detalle-grid">
       <div><strong>Tipo:</strong> ${formatTipo(radicado.tipo)}</div>
@@ -47,9 +54,10 @@ export async function renderDetalle({ id }) {
     <ul id="lista-adjuntos" class="lista-adjuntos">
       ${adjuntos.map((a) => {
         const { icono, etiqueta } = fileTypeInfo(a.tipo_mime, a.nombre_archivo);
+        const categoria = CATEGORIA_LABEL[a.categoria];
         return `
         <li data-id="${escapeHtml(a.id)}" data-ruta="${escapeHtml(a.ruta_storage)}">
-          <a href="#" class="link-adjunto">${icono} ${escapeHtml(a.nombre_archivo)} <small>(${etiqueta})</small></a>
+          <a href="#" class="link-adjunto">${icono} ${escapeHtml(a.nombre_archivo)} <small>(${etiqueta}${categoria ? ` · ${categoria}` : ''})</small></a>
           <button type="button" class="btn-eliminar-adjunto" title="Eliminar">✕</button>
         </li>
       `;
@@ -62,6 +70,24 @@ export async function renderDetalle({ id }) {
       <ul id="lista-archivos-seleccionados" class="lista-archivos-seleccionados"></ul>
       <button type="submit">Subir adjunto</button>
     </form>
+
+    ${radicado.tipo === 'comunicado' && puedeAprobar ? `
+    <h2>Aprobación del comunicado</h2>
+    ${radicado.estado_aprobacion === 'pendiente' ? `
+    <form id="form-aprobacion" novalidate>
+      <label>Versión final del comunicado (PDF o Word)</label>
+      <div id="dropzone-final" class="dropzone">
+        ${dropzoneMarkup({ inputId: 'input-final' })}
+      </div>
+      <ul id="lista-archivo-final" class="lista-archivos-seleccionados"></ul>
+      <label>Comentario (opcional)<textarea name="comentario" rows="2"></textarea></label>
+      <div class="quick-actions">
+        <button type="submit" name="decision" value="aprobado">Aprobar y montar comunicado</button>
+        <button type="submit" name="decision" value="rechazado" class="btn--secondary">Rechazar</button>
+      </div>
+    </form>
+    ` : `<p>Este comunicado ya fue marcado como <strong>${formatEstadoAprobacion(radicado.estado_aprobacion).toLowerCase()}</strong>.</p>`}
+    ` : ''}
 
     <h2>Reasignar / cambiar estado</h2>
     <form id="form-reasignar" novalidate>
@@ -86,11 +112,14 @@ export async function renderDetalle({ id }) {
       ${movimientos.map((m) => `
         <li>
           <strong>${formatFecha(m.created_at)}</strong> — ${escapeHtml(m.usuario?.nombre_completo ?? 'Usuario')}:
-          ${m.area_anterior_id || m.area_nueva_id
+          ${m.area_anterior_id !== m.area_nueva_id
             ? `área ${escapeHtml(m.area_anterior?.nombre ?? '—')} → ${escapeHtml(m.area_nueva?.nombre ?? '—')}`
             : ''}
           ${m.estado_anterior !== m.estado_nuevo
             ? ` · estado ${formatEstado(m.estado_anterior)} → ${formatEstado(m.estado_nuevo)}`
+            : ''}
+          ${m.estado_aprobacion_anterior !== m.estado_aprobacion_nuevo
+            ? ` · aprobación ${formatEstadoAprobacion(m.estado_aprobacion_anterior)} → ${formatEstadoAprobacion(m.estado_aprobacion_nuevo)}`
             : ''}
           ${m.comentario ? `<div class="comentario">${escapeHtml(m.comentario)}</div>` : ''}
         </li>
@@ -153,6 +182,43 @@ export async function renderDetalle({ id }) {
       submitBtn.textContent = 'Subir adjunto';
     }
   });
+
+  if (radicado.tipo === 'comunicado' && puedeAprobar && radicado.estado_aprobacion === 'pendiente') {
+    const dropzoneFinal = initDropzone({
+      zoneEl: document.getElementById('dropzone-final'),
+      inputEl: document.getElementById('input-final'),
+      listEl: document.getElementById('lista-archivo-final'),
+      multiple: false,
+    });
+
+    document.getElementById('form-aprobacion').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.target;
+      clearFormError(form);
+      const decision = event.submitter?.value === 'rechazado' ? 'rechazado' : 'aprobado';
+      const archivos = dropzoneFinal.getFiles();
+
+      if (decision === 'aprobado' && archivos.length === 0) {
+        setFormError(form, 'Adjunta la versión final del comunicado para aprobarlo');
+        return;
+      }
+
+      const botones = form.querySelectorAll('button[type="submit"]');
+      botones.forEach((b) => { b.disabled = true; });
+
+      try {
+        for (const file of archivos) {
+          await subirAdjunto(id, file, 'final');
+        }
+        await decidirComunicado(id, decision, form.comentario.value.trim() || undefined);
+        showToast(decision === 'aprobado' ? 'Comunicado aprobado' : 'Comunicado rechazado', 'success');
+        renderDetalle({ id });
+      } catch (err) {
+        setFormError(form, err.message ?? 'No se pudo registrar la decisión');
+        botones.forEach((b) => { b.disabled = false; });
+      }
+    });
+  }
 
   document.getElementById('form-reasignar').addEventListener('submit', async (event) => {
     event.preventDefault();

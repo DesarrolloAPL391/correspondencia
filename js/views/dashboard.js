@@ -3,6 +3,7 @@ import { getState } from '../state.js';
 import { escapeHtml, formatEstado } from '../utils/format.js';
 import { showToast } from '../utils/toast.js';
 import { getAppContainer } from '../utils/dom.js';
+import { maybeAutoStartTour } from '../tourSteps.js';
 
 const ESTADOS = [
   { valor: 'pendiente', icono: '⏳' },
@@ -24,6 +25,7 @@ export async function renderDashboard() {
       <div class="quick-actions">
         <a class="btn" href="#/radicar/entrada">+ Radicar entrada</a>
         <a class="btn" href="#/radicar/salida">+ Radicar salida</a>
+        <a class="btn" href="#/radicar/comunicado">+ Nuevo comunicado</a>
         <a class="btn btn--secondary" href="#/radicados">Ver listado</a>
       </div>
       <h2>Resumen</h2>
@@ -43,6 +45,17 @@ export async function renderDashboard() {
           <span class="stat-num">${resumen.porTipo.salida ?? 0}</span>
           <span class="stat-label">Salida</span>
         </div>
+        <div class="stat-card">
+          <span class="stat-icon">📣</span>
+          <span class="stat-num">${resumen.porTipo.comunicado ?? 0}</span>
+          <span class="stat-label">Comunicados</span>
+        </div>
+        ${profile?.es_aprobador_comunicados ? `
+        <div class="stat-card" id="stat-comunicados-pendientes">
+          <span class="stat-icon">🖊️</span>
+          <span class="stat-num">${resumen.comunicadosPendientes}</span>
+          <span class="stat-label">Por aprobar</span>
+        </div>` : ''}
         ${ESTADOS.map(({ valor, icono }) => `
           <div class="stat-card">
             <span class="stat-icon">${icono}</span>
@@ -52,6 +65,7 @@ export async function renderDashboard() {
         `).join('')}
       </div>
     `;
+    maybeAutoStartTour(profile);
   } catch (err) {
     showToast(err.message ?? 'No se pudo cargar el resumen', 'error');
   }

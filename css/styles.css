@@ -233,6 +233,14 @@ input, select, textarea {
 }
 #nav button:hover { background: var(--color-surface-alt); border-color: var(--color-text-muted); }
 
+#nav .btn-tutorial {
+  background: var(--color-primary-soft);
+  border-color: transparent;
+  color: var(--color-primary-light);
+  font-weight: 600;
+}
+#nav .btn-tutorial:hover { background: var(--color-primary-soft); filter: brightness(0.96); }
+
 main#app {
   max-width: 980px;
   margin: 0 auto;
@@ -583,6 +591,10 @@ tbody tr:last-child td { border-bottom: none; }
 .badge--respondido { color: var(--color-respondido); background: color-mix(in srgb, var(--color-respondido) 14%, transparent); border-color: color-mix(in srgb, var(--color-respondido) 30%, transparent); }
 .badge--cerrado { color: var(--color-cerrado); background: color-mix(in srgb, var(--color-cerrado) 14%, transparent); border-color: color-mix(in srgb, var(--color-cerrado) 30%, transparent); }
 
+.badge--aprobacion-pendiente { color: var(--color-pendiente); background: color-mix(in srgb, var(--color-pendiente) 14%, transparent); border-color: color-mix(in srgb, var(--color-pendiente) 30%, transparent); }
+.badge--aprobacion-aprobado { color: var(--color-success); background: var(--color-success-soft); border-color: color-mix(in srgb, var(--color-success) 30%, transparent); }
+.badge--aprobacion-rechazado { color: var(--color-danger); background: var(--color-danger-soft); border-color: color-mix(in srgb, var(--color-danger) 30%, transparent); }
+
 .detalle-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -732,6 +744,76 @@ tbody tr:last-child td { border-bottom: none; }
   padding: 0.3rem 0.8rem;
   box-shadow: none;
 }
+
+.tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+}
+
+.tour-highlight {
+  position: fixed;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 9999px rgba(10, 6, 6, 0.6);
+  pointer-events: none;
+  transition: top 260ms ease, left 260ms ease, width 260ms ease, height 260ms ease;
+  z-index: 2001;
+}
+.tour-highlight[hidden] { display: none; }
+
+.tour-tooltip {
+  position: fixed;
+  z-index: 2002;
+  width: min(320px, calc(100vw - 24px));
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 1.1rem 1.25rem 1.25rem;
+  opacity: 0;
+  transition: opacity 200ms ease, top 260ms ease, left 260ms ease;
+}
+
+.tour-tooltip--center {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(380px, calc(100vw - 24px));
+  text-align: center;
+}
+
+.tour-close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.6rem;
+  background: none;
+  box-shadow: none;
+  border: none;
+  color: var(--color-text-muted);
+  padding: 0.2rem 0.4rem;
+  font-size: 0.9rem;
+}
+.tour-close:hover { color: var(--color-primary); filter: none; }
+
+.tour-step-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-primary-light);
+  margin: 0 0 0.35rem;
+}
+
+.tour-tooltip h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.tour-tooltip p#tour-text { margin: 0 0 1.1rem; font-size: 0.88rem; color: var(--color-text-muted); line-height: 1.45; }
+
+.tour-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.tour-actions button { padding: 0.5rem 0.95rem; font-size: 0.83rem; }
 
 @media (max-width: 600px) {
   .topbar { flex-direction: column; align-items: flex-start; }

@@ -24,8 +24,18 @@ export function formatEstado(estado) {
   return ESTADOS[estado] ?? estado ?? '';
 }
 
-const TIPOS = { entrada: 'Entrada', salida: 'Salida' };
+const TIPOS = { entrada: 'Entrada', salida: 'Salida', comunicado: 'Comunicado' };
 
 export function formatTipo(tipo) {
   return TIPOS[tipo] ?? tipo ?? '';
+}
+
+const ESTADOS_APROBACION = {
+  pendiente: 'Pendiente de aprobación',
+  aprobado: 'Aprobado',
+  rechazado: 'Rechazado',
+};
+
+export function formatEstadoAprobacion(estado) {
+  return ESTADOS_APROBACION[estado] ?? estado ?? '';
 }

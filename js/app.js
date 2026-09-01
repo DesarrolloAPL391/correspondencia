@@ -12,6 +12,7 @@ import { renderRadicarForm } from './views/radicarForm.js';
 import { renderListado } from './views/listado.js';
 import { renderDetalle } from './views/detalle.js';
 import { renderAdministracion } from './views/administracion.js';
+import { launchTour } from './tourSteps.js';
 
 function renderNav() {
   const nav = document.getElementById('nav');
@@ -26,11 +27,18 @@ function renderNav() {
     <a href="#/">Inicio</a>
     <a href="#/radicar/entrada">Radicar entrada</a>
     <a href="#/radicar/salida">Radicar salida</a>
+    <a href="#/radicar/comunicado">Comunicado</a>
     <a href="#/radicados">Listado</a>
     ${profile?.rol === 'admin' ? '<a href="#/administracion">Administración</a>' : ''}
     <span class="nav-user">${escapeHtml(profile?.nombre_completo ?? '')} · ${escapeHtml(profile?.areas?.nombre ?? '')}</span>
+    <button id="btn-tutorial" type="button" class="btn-tutorial" title="Ver tutorial de la app">❓ Tutorial</button>
     <button id="btn-logout" type="button">Salir</button>
   `;
+
+  document.getElementById('btn-tutorial').addEventListener('click', () => {
+    navigate('/');
+    launchTour(getState().profile);
+  });
 
   document.getElementById('btn-logout').addEventListener('click', async () => {
     await signOut();

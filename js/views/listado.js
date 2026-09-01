@@ -1,6 +1,6 @@
 import { listRadicados } from '../api/radicados.js';
 import { listAreas } from '../api/areas.js';
-import { escapeHtml, formatFecha, formatEstado, formatTipo } from '../utils/format.js';
+import { escapeHtml, formatFecha, formatEstado, formatTipo, formatEstadoAprobacion } from '../utils/format.js';
 import { showToast } from '../utils/toast.js';
 import { getAppContainer } from '../utils/dom.js';
 
@@ -22,6 +22,7 @@ export async function renderListado() {
         <option value="">Todos los tipos</option>
         <option value="entrada">Entrada</option>
         <option value="salida">Salida</option>
+        <option value="comunicado">Comunicado</option>
       </select>
       <select name="estado">
         <option value="">Todos los estados</option>
@@ -70,7 +71,10 @@ export async function renderListado() {
             <td>${formatFecha(r.fecha_radicado)}</td>
             <td>${escapeHtml(r.asunto)}</td>
             <td>${escapeHtml(r.areas?.nombre ?? '')}</td>
-            <td><span class="badge badge--${r.estado}">${formatEstado(r.estado)}</span></td>
+            <td>
+              <span class="badge badge--${r.estado}">${formatEstado(r.estado)}</span>
+              ${r.tipo === 'comunicado' ? `<span class="badge badge--aprobacion-${r.estado_aprobacion}">${formatEstadoAprobacion(r.estado_aprobacion)}</span>` : ''}
+            </td>
           </tr>
         `).join(''));
       }
