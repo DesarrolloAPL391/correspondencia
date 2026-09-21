@@ -6,6 +6,12 @@ export async function crearRadicado(payload) {
   return data;
 }
 
+export async function proximoNumeroRadicado(tipo) {
+  const { data, error } = await supabase.rpc('proximo_numero_radicado', { p_tipo: tipo });
+  if (error) throw error;
+  return data;
+}
+
 export async function listRadicados(filtros = {}) {
   let query = supabase
     .from('radicados')

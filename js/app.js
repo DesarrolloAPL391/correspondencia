@@ -25,10 +25,10 @@ function renderNav() {
 
   nav.innerHTML = `
     <a href="#/">Inicio</a>
-    <a href="#/radicar/entrada">Radicar entrada</a>
-    <a href="#/radicar/salida">Radicar salida</a>
-    <a href="#/radicar/comunicado">Comunicado</a>
-    <a href="#/radicados">Listado</a>
+    <a href="#/entradas">Entradas</a>
+    <a href="#/salidas">Salidas</a>
+    <a href="#/comunicados">Comunicados</a>
+    <a href="#/radicados">Todos</a>
     ${profile?.rol === 'admin' ? '<a href="#/administracion">Administración</a>' : ''}
     <span class="nav-user">${escapeHtml(profile?.nombre_completo ?? '')} · ${escapeHtml(profile?.areas?.nombre ?? '')}</span>
     <button id="btn-tutorial" type="button" class="btn-tutorial" title="Ver tutorial de la app">❓ Tutorial</button>
@@ -48,8 +48,17 @@ function renderNav() {
   updateActiveNavLink();
 }
 
+// Las pantallas de crear un radicado cuelgan de su sección: estando en
+// "#/radicar/salida" el enlace resaltado del menú debe ser "Salidas".
+const SECCION_DE_RUTA = {
+  '#/radicar/entrada': '#/entradas',
+  '#/radicar/salida': '#/salidas',
+  '#/radicar/comunicado': '#/comunicados',
+};
+
 function updateActiveNavLink() {
-  const current = window.location.hash || '#/';
+  const hash = window.location.hash || '#/';
+  const current = SECCION_DE_RUTA[hash] ?? hash;
   document.querySelectorAll('#nav a').forEach((link) => {
     link.classList.toggle('active', link.getAttribute('href') === current);
   });
@@ -120,7 +129,10 @@ registerRoute('/login', renderLogin, { requiresAuth: false });
 registerRoute('/registro', renderRegistro, { requiresAuth: false });
 registerRoute('/', renderDashboard);
 registerRoute('/radicar/:tipo', renderRadicarForm);
-registerRoute('/radicados', renderListado);
+registerRoute('/entradas', () => renderListado({ tipo: 'entrada' }));
+registerRoute('/salidas', () => renderListado({ tipo: 'salida' }));
+registerRoute('/comunicados', () => renderListado({ tipo: 'comunicado' }));
+registerRoute('/radicados', () => renderListado());
 registerRoute('/radicados/:id', renderDetalle);
 registerRoute('/administracion', renderAdministracion, { adminOnly: true });
 

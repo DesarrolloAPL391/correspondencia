@@ -26,7 +26,7 @@ export async function renderDashboard() {
         <a class="btn" href="#/radicar/entrada">+ Radicar entrada</a>
         <a class="btn" href="#/radicar/salida">+ Radicar salida</a>
         <a class="btn" href="#/radicar/comunicado">+ Nuevo comunicado</a>
-        <a class="btn btn--secondary" href="#/radicados">Ver listado</a>
+        <a class="btn btn--secondary" href="#/radicados">Ver todos</a>
       </div>
       <h2>Resumen</h2>
       <div class="stat-grid">

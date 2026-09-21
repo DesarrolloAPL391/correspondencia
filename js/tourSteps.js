@@ -1,6 +1,8 @@
 import { startTour } from './utils/tour.js';
 
-const TOUR_VERSION = 'v1';
+// Súbelo cuando el menú o el flujo cambien lo suficiente como para que valga
+// la pena mostrarle el recorrido otra vez a quien ya lo había visto.
+const TOUR_VERSION = 'v2';
 
 function storageKey(profile) {
   return `correspondencia-tour-${TOUR_VERSION}-${profile?.id ?? 'anon'}`;
@@ -13,24 +15,24 @@ export function buildTourSteps(profile) {
       text: 'Este recorrido rápido te muestra qué puedes hacer con tu cuenta. Puedes volver a verlo cuando quieras con el botón "❓ Tutorial" de la barra superior.',
     },
     {
-      selector: 'a[href="#/radicar/entrada"]',
-      title: 'Radicar entrada',
-      text: 'Regístralo cuando tu área RECIBE un documento (de otra área o de afuera). Queda con un número consecutivo automático, por ejemplo 2026-ENT-0001.',
+      selector: 'a[href="#/entradas"]',
+      title: 'Entradas',
+      text: 'Aquí están los documentos que tu área RECIBE. Con el botón "+ Radicar entrada" registras uno nuevo: verás su número consecutivo (2026-ENT-0001) en el formulario antes de guardarlo.',
     },
     {
-      selector: 'a[href="#/radicar/salida"]',
-      title: 'Radicar salida',
-      text: 'Regístralo cuando tu área ENVÍA un documento. Tiene su propia numeración (2026-SAL-0001) y su propio "Medio de envío" (mensajería, correo, entrega personal).',
+      selector: 'a[href="#/salidas"]',
+      title: 'Salidas',
+      text: 'Aquí están los documentos que tu área ENVÍA. Con el botón "+ Radicar salida" registras uno nuevo, con su propia numeración (2026-SAL-0001) y su "Medio de envío" (mensajería, correo, entrega personal).',
     },
     {
-      selector: 'a[href="#/radicar/comunicado"]',
-      title: 'Comunicado',
+      selector: 'a[href="#/comunicados"]',
+      title: 'Comunicados',
       text: 'Cualquier área puede subir aquí el borrador de un comunicado (PDF o Word) para que Gerencia lo revise. Gerencia lo aprueba o lo rechaza y monta la versión final.',
     },
     {
       selector: 'a[href="#/radicados"]',
-      title: 'Listado',
-      text: 'Aquí ves los radicados de tu área (o los que tú creaste). Entra a cualquiera para ver sus adjuntos, su historial, o para reasignarlo a otra área y cambiar su estado.',
+      title: 'Todos',
+      text: 'Aquí ves todos los radicados de tu área (o los que tú creaste) mezclados: entradas, salidas y comunicados. Entra a cualquiera para ver sus adjuntos, su historial, o para reasignarlo a otra área y cambiar su estado.',
     },
   ];
 

@@ -1,4 +1,4 @@
-import { crearRadicado } from '../api/radicados.js';
+import { crearRadicado, proximoNumeroRadicado } from '../api/radicados.js';
 import { subirAdjunto } from '../api/adjuntos.js';
 import { listAreas } from '../api/areas.js';
 import { navigate } from '../router.js';
@@ -16,7 +16,7 @@ export async function renderRadicarForm({ tipo }) {
 
   const esComunicado = tipo === 'comunicado';
   const esSalida = tipo === 'salida';
-  const titulo = tipo === 'entrada' ? 'Radicar entrada' : esSalida ? 'Radicar salida' : 'Nuevo comunicado';
+  const titulo = tipo === 'entrada' ? '📥 Radicar entrada' : esSalida ? '📤 Radicar salida' : '📣 Nuevo comunicado';
   const etiquetaContacto = tipo === 'entrada' ? 'Remitente' : 'Destinatario';
   const etiquetaArea = tipo === 'entrada' ? 'Área destino' : esSalida ? 'Área que radica' : 'Área que emite el comunicado';
   const etiquetaMedio = esSalida ? 'Medio de envío' : 'Medio de recepción';
@@ -34,16 +34,22 @@ export async function renderRadicarForm({ tipo }) {
         ['otro', 'Otro'],
       ];
 
-  let areas = [];
-  try {
-    areas = await listAreas();
-  } catch (err) {
-    showToast(err.message ?? 'No se pudieron cargar las áreas', 'error');
-  }
+  const [areas, numeroPrevio] = await Promise.all([
+    listAreas().catch((err) => {
+      showToast(err.message ?? 'No se pudieron cargar las áreas', 'error');
+      return [];
+    }),
+    proximoNumeroRadicado(tipo).catch(() => ''),
+  ]);
 
   getAppContainer().innerHTML = `
     <h1>${titulo}</h1>
     <form id="form-radicar" novalidate>
+      <div class="numero-radicado-preview numero-radicado-preview--${tipo}">
+        <span class="numero-radicado-label">Número de radicado</span>
+        <strong class="numero-radicado-valor">${escapeHtml(numeroPrevio || 'Se asigna al guardar')}</strong>
+        <small>Se asigna automáticamente al guardar el radicado</small>
+      </div>
       <label>Asunto<input type="text" name="asunto"></label>
       ${esComunicado ? '' : `<label>${etiquetaContacto}<input type="text" name="contacto"></label>`}
       ${esComunicado ? '' : `

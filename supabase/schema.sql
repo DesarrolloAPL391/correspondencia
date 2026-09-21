@@ -186,6 +186,35 @@ $$;
 
 revoke execute on function public.generar_numero_radicado(text, int) from public;
 
+-- Vista previa del número que recibirá el próximo radicado de un tipo, para
+-- mostrarlo en el formulario ANTES de guardar. NO consume el contador (solo lo
+-- lee): el número definitivo lo asigna siempre el trigger al insertar, así que
+-- si dos personas radican a la vez el definitivo puede diferir de la vista previa.
+create or replace function public.proximo_numero_radicado(p_tipo text)
+returns text
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  v_anio int := extract(year from now())::int;
+  v_ultimo int;
+  v_prefijo text;
+begin
+  if p_tipo not in ('entrada','salida','comunicado') then
+    raise exception 'Tipo de radicado inválido: %', p_tipo;
+  end if;
+
+  select ultimo_numero into v_ultimo
+  from public.contadores_radicado
+  where tipo = p_tipo and anio = v_anio;
+
+  v_prefijo := case p_tipo when 'entrada' then 'ENT' when 'salida' then 'SAL' else 'COM' end;
+  return format('%s-%s-%s', v_anio, v_prefijo, lpad((coalesce(v_ultimo, 0) + 1)::text, 4, '0'));
+end;
+$$;
+
+revoke execute on function public.proximo_numero_radicado(text) from public, anon;
+grant execute on function public.proximo_numero_radicado(text) to authenticated;
+
 -- ============ Triggers de radicados (numeración + inmutabilidad + historial) ============
 create or replace function public.trg_radicados_before_insert()
 returns trigger

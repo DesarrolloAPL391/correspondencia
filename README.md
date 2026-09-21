@@ -101,6 +101,20 @@ ni saltar números, incluso si dos radicados se crean al mismo tiempo. El
 formato es `AAAA-ENT-0001` / `AAAA-SAL-0001` / `AAAA-COM-0001` y el
 consecutivo reinicia cada año, por separado para cada tipo.
 
+El formulario de radicar muestra arriba el número que recibirá el radicado
+**antes de guardarlo** (función `proximo_numero_radicado`, que solo *lee* el
+contador y no lo consume — así abandonar el formulario no deja huecos en la
+numeración). Es una vista previa: el número definitivo siempre lo asigna el
+trigger al insertar, así que si dos personas radican al mismo tiempo el
+definitivo puede diferir del que se veía; el aviso "Radicado … creado" y el
+detalle muestran siempre el real.
+
+Entradas, salidas y comunicados tienen cada uno su propia sección en el menú
+(`#/entradas`, `#/salidas`, `#/comunicados`) con su propio listado (columnas y
+búsqueda adaptadas: remitente en entradas, destinatario en salidas) y su
+propio rótulo de medio (*Medio de recepción* vs *Medio de envío*). "Todos"
+(`#/radicados`) sigue mostrando los tres tipos mezclados.
+
 ## 6. Comunicados y flujo de aprobación
 
 Un **comunicado** es un tercer tipo de radicado (junto a entrada/salida) para

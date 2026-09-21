@@ -745,6 +745,43 @@ tbody tr:last-child td { border-bottom: none; }
   box-shadow: none;
 }
 
+.numero-radicado-preview {
+  --acento: var(--color-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  border-left: 5px solid var(--acento);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 1rem;
+}
+.numero-radicado-preview--entrada { --acento: var(--color-en_tramite); }
+.numero-radicado-preview--salida { --acento: var(--color-respondido); }
+.numero-radicado-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.numero-radicado-valor {
+  font-size: 1.5rem;
+  letter-spacing: 0.02em;
+  color: var(--acento);
+}
+.numero-radicado-preview small { color: var(--color-text-muted); font-size: 0.78rem; }
+
+.seccion-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+.seccion-header h1 { margin: 0; }
+
 .tour-overlay {
   position: fixed;
   inset: 0;

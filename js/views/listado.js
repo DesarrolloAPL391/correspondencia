@@ -6,7 +6,56 @@ import { getAppContainer } from '../utils/dom.js';
 
 const PAGE_SIZE = 25;
 
-export async function renderListado() {
+// Configuración de cada sección (entrada / salida / comunicado). Sin `tipo`,
+// se muestra el listado general con todos los tipos mezclados.
+const SECCIONES = {
+  entrada: {
+    titulo: '📥 Radicados de entrada',
+    crear: { href: '#/radicar/entrada', texto: '+ Radicar entrada' },
+    contacto: { label: 'Remitente', campo: 'remitente' },
+    placeholder: 'Buscar por asunto, remitente o número',
+    vacio: 'No hay radicados de entrada con esos filtros.',
+  },
+  salida: {
+    titulo: '📤 Radicados de salida',
+    crear: { href: '#/radicar/salida', texto: '+ Radicar salida' },
+    contacto: { label: 'Destinatario', campo: 'destinatario' },
+    placeholder: 'Buscar por asunto, destinatario o número',
+    vacio: 'No hay radicados de salida con esos filtros.',
+  },
+  comunicado: {
+    titulo: '📣 Comunicados',
+    crear: { href: '#/radicar/comunicado', texto: '+ Nuevo comunicado' },
+    contacto: null,
+    placeholder: 'Buscar por asunto o número',
+    vacio: 'No hay comunicados con esos filtros.',
+  },
+};
+
+function columnasPara(conf) {
+  return [
+    { th: 'Número', td: (r) => `<a href="#/radicados/${r.id}">${escapeHtml(r.numero_radicado)}</a>` },
+    ...(conf ? [] : [{ th: 'Tipo', td: (r) => formatTipo(r.tipo) }]),
+    { th: 'Fecha', td: (r) => formatFecha(r.fecha_radicado) },
+    ...(conf?.contacto
+      ? [{ th: conf.contacto.label, td: (r) => escapeHtml(r[conf.contacto.campo] ?? '') }]
+      : []),
+    { th: 'Asunto', td: (r) => escapeHtml(r.asunto) },
+    { th: 'Área actual', td: (r) => escapeHtml(r.areas?.nombre ?? '') },
+    {
+      th: 'Estado',
+      td: (r) => `
+        <span class="badge badge--${r.estado}">${formatEstado(r.estado)}</span>
+        ${r.tipo === 'comunicado' ? `<span class="badge badge--aprobacion-${r.estado_aprobacion}">${formatEstadoAprobacion(r.estado_aprobacion)}</span>` : ''}
+      `,
+    },
+  ];
+}
+
+export async function renderListado({ tipo } = {}) {
+  const conf = SECCIONES[tipo] ?? null;
+  const columnas = columnasPara(conf);
+
   let areas = [];
   try {
     areas = await listAreas();
@@ -15,15 +64,19 @@ export async function renderListado() {
   }
 
   getAppContainer().innerHTML = `
-    <h1>Radicados</h1>
+    <div class="seccion-header">
+      <h1>${conf ? conf.titulo : 'Radicados'}</h1>
+      ${conf ? `<a class="btn" href="${conf.crear.href}">${conf.crear.texto}</a>` : ''}
+    </div>
     <form id="filtros" class="filtros">
-      <input type="text" name="texto" placeholder="Buscar por asunto, remitente, destinatario o número">
+      <input type="text" name="texto" placeholder="${conf ? conf.placeholder : 'Buscar por asunto, remitente, destinatario o número'}">
+      ${conf ? '' : `
       <select name="tipo">
         <option value="">Todos los tipos</option>
         <option value="entrada">Entrada</option>
         <option value="salida">Salida</option>
         <option value="comunicado">Comunicado</option>
-      </select>
+      </select>`}
       <select name="estado">
         <option value="">Todos los estados</option>
         <option value="pendiente">Pendiente</option>
@@ -40,10 +93,10 @@ export async function renderListado() {
     <div class="table-scroll">
       <table class="tabla-radicados">
         <thead>
-          <tr><th>Número</th><th>Tipo</th><th>Fecha</th><th>Asunto</th><th>Área actual</th><th>Estado</th></tr>
+          <tr>${columnas.map((c) => `<th>${c.th}</th>`).join('')}</tr>
         </thead>
         <tbody id="tbody-radicados">
-          <tr><td colspan="6">Cargando radicados...</td></tr>
+          <tr><td colspan="${columnas.length}">Cargando radicados...</td></tr>
         </tbody>
       </table>
     </div>
@@ -51,7 +104,7 @@ export async function renderListado() {
   `;
 
   let offset = 0;
-  let filtros = {};
+  let filtros = { tipo };
 
   async function cargar(reset) {
     if (reset) {
@@ -62,20 +115,10 @@ export async function renderListado() {
       const datos = await listRadicados({ ...filtros, desde: offset, hasta: offset + PAGE_SIZE - 1 });
       const tbody = document.getElementById('tbody-radicados');
       if (reset && datos.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6">No se encontraron radicados con esos filtros.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="${columnas.length}">${conf ? conf.vacio : 'No se encontraron radicados con esos filtros.'}</td></tr>`;
       } else {
         tbody.insertAdjacentHTML('beforeend', datos.map((r) => `
-          <tr>
-            <td><a href="#/radicados/${r.id}">${escapeHtml(r.numero_radicado)}</a></td>
-            <td>${formatTipo(r.tipo)}</td>
-            <td>${formatFecha(r.fecha_radicado)}</td>
-            <td>${escapeHtml(r.asunto)}</td>
-            <td>${escapeHtml(r.areas?.nombre ?? '')}</td>
-            <td>
-              <span class="badge badge--${r.estado}">${formatEstado(r.estado)}</span>
-              ${r.tipo === 'comunicado' ? `<span class="badge badge--aprobacion-${r.estado_aprobacion}">${formatEstadoAprobacion(r.estado_aprobacion)}</span>` : ''}
-            </td>
-          </tr>
+          <tr>${columnas.map((c) => `<td>${c.td(r)}</td>`).join('')}</tr>
         `).join(''));
       }
       offset += datos.length;
@@ -90,7 +133,7 @@ export async function renderListado() {
     const form = event.target;
     filtros = {
       texto: form.texto.value.trim() || undefined,
-      tipo: form.tipo.value || undefined,
+      tipo: tipo ?? (form.tipo?.value || undefined),
       estado: form.estado.value || undefined,
       areaId: form.area_id.value || undefined,
     };

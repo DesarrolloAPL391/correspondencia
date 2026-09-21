@@ -30,6 +30,18 @@ export function formatTipo(tipo) {
   return TIPOS[tipo] ?? tipo ?? '';
 }
 
+const MEDIOS = {
+  fisico: 'Físico',
+  mensajeria: 'Mensajería',
+  correo_electronico: 'Correo electrónico',
+  entrega_personal: 'Entrega personal',
+  otro: 'Otro',
+};
+
+export function formatMedio(medio) {
+  return MEDIOS[medio] ?? medio ?? '';
+}
+
 const ESTADOS_APROBACION = {
   pendiente: 'Pendiente de aprobación',
   aprobado: 'Aprobado',

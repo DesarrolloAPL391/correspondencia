@@ -1,7 +1,7 @@
 import { getRadicadoById, listMovimientos, reasignarRadicado, decidirComunicado } from '../api/radicados.js';
 import { listAdjuntos, subirAdjunto, getSignedUrl, eliminarAdjunto } from '../api/adjuntos.js';
 import { listAreas } from '../api/areas.js';
-import { escapeHtml, formatFecha, formatEstado, formatTipo, formatEstadoAprobacion } from '../utils/format.js';
+import { escapeHtml, formatFecha, formatEstado, formatTipo, formatEstadoAprobacion, formatMedio } from '../utils/format.js';
 import { showToast } from '../utils/toast.js';
 import { getAppContainer } from '../utils/dom.js';
 import { setFormError, clearFormError } from '../utils/validation.js';
@@ -10,6 +10,14 @@ import { fileTypeInfo } from '../utils/fileType.js';
 import { getState } from '../state.js';
 
 const CATEGORIA_LABEL = { borrador: 'Borrador', final: 'Versión final aprobada' };
+
+// Cada tipo de radicado cuelga de su propia sección del menú y tiene sus
+// propios rótulos (ej. la entrada se "recibe", la salida se "envía").
+const SECCION = {
+  entrada: { href: '#/entradas', texto: 'Entradas', icono: '📥', medio: 'Medio de recepción' },
+  salida: { href: '#/salidas', texto: 'Salidas', icono: '📤', medio: 'Medio de envío' },
+  comunicado: { href: '#/comunicados', texto: 'Comunicados', icono: '📣', medio: null },
+};
 
 const ESTADOS = ['pendiente', 'en_tramite', 'respondido', 'cerrado'];
 
@@ -33,8 +41,14 @@ export async function renderDetalle({ id }) {
     return;
   }
 
+  const seccion = SECCION[radicado.tipo] ?? { href: '#/radicados', texto: 'Todos', icono: '', medio: null };
+  document.querySelectorAll('#nav a').forEach((link) => {
+    link.classList.toggle('active', link.getAttribute('href') === seccion.href);
+  });
+
   getAppContainer().innerHTML = `
-    <h1>${escapeHtml(radicado.numero_radicado)}
+    <p><a href="${seccion.href}">← Volver a ${seccion.texto}</a></p>
+    <h1>${seccion.icono} ${escapeHtml(radicado.numero_radicado)}
       <span class="badge badge--${radicado.estado}">${formatEstado(radicado.estado)}</span>
       ${radicado.tipo === 'comunicado' ? `<span class="badge badge--aprobacion-${radicado.estado_aprobacion}">${formatEstadoAprobacion(radicado.estado_aprobacion)}</span>` : ''}
     </h1>
@@ -45,6 +59,7 @@ export async function renderDetalle({ id }) {
       ${radicado.area_origen ? `<div><strong>Área que radica:</strong> ${escapeHtml(radicado.area_origen.nombre)}</div>` : ''}
       ${radicado.remitente ? `<div><strong>Remitente:</strong> ${escapeHtml(radicado.remitente)}</div>` : ''}
       ${radicado.destinatario ? `<div><strong>Destinatario:</strong> ${escapeHtml(radicado.destinatario)}</div>` : ''}
+      ${seccion.medio && radicado.medio_recepcion ? `<div><strong>${seccion.medio}:</strong> ${escapeHtml(formatMedio(radicado.medio_recepcion))}</div>` : ''}
       <div><strong>Asunto:</strong> ${escapeHtml(radicado.asunto)}</div>
       ${radicado.observaciones ? `<div><strong>Observaciones:</strong> ${escapeHtml(radicado.observaciones)}</div>` : ''}
       <div><strong>Creado por:</strong> ${escapeHtml(radicado.creador?.nombre_completo ?? '')}</div>
