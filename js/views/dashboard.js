@@ -19,7 +19,7 @@ export async function renderDashboard() {
   getAppContainer().innerHTML = `<h1>Bienvenido${saludo}</h1><p>Cargando resumen...</p>`;
 
   try {
-    const resumen = await contarRadicados();
+    const resumen = await contarRadicados(profile);
     getAppContainer().innerHTML = `
       <h1>Bienvenido${saludo}</h1>
       <div class="quick-actions">
@@ -50,11 +50,11 @@ export async function renderDashboard() {
           <span class="stat-num">${resumen.porTipo.comunicado ?? 0}</span>
           <span class="stat-label">Comunicados</span>
         </div>
-        ${profile?.es_aprobador_comunicados ? `
-        <div class="stat-card" id="stat-comunicados-pendientes">
+        ${resumen.porRevisar || profile?.rol === 'admin' ? `
+        <div class="stat-card" id="stat-comunicados-pendientes" title="Comunicados que te toca revisar como jefe inmediato${profile?.rol === 'admin' ? ' o como administrador' : ''}">
           <span class="stat-icon">🖊️</span>
-          <span class="stat-num">${resumen.comunicadosPendientes}</span>
-          <span class="stat-label">Por aprobar</span>
+          <span class="stat-num">${resumen.porRevisar}</span>
+          <span class="stat-label">Por revisar</span>
         </div>` : ''}
         ${ESTADOS.map(({ valor, icono }) => `
           <div class="stat-card">

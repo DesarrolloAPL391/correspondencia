@@ -124,20 +124,29 @@ anuncios internos que necesitan revisión antes de publicarse:
    **"Comunicado"** en el menú y adjunta un **borrador** (PDF o Word) — queda
    guardado con `estado_aprobacion = 'pendiente'` y el adjunto marcado con
    `categoria = 'borrador'`.
-2. Solo la cuenta (o cuentas) con el permiso `es_aprobador_comunicados` en su
-   perfil ve la sección **"Aprobación del comunicado"** en el detalle, donde
-   puede **aprobar** (subiendo la versión final, `categoria = 'final'`) o
-   **rechazar**, con un comentario opcional. Esto se hace vía la función
-   `decidir_comunicado` (RPC), nunca editando la fila directamente — un
-   trigger revierte cualquier cambio a `estado_aprobacion` hecho por alguien
-   sin ese permiso, incluso si edita la tabla por fuera de la app.
-3. La decisión y el comentario quedan en el historial del radicado, igual que
+2. **Lo revisa el jefe inmediato de quien lo crea.** Cada usuario tiene un
+   `jefe_id` en su perfil (otra cuenta). Al crear el comunicado, la base guarda
+   ese jefe en `radicados.revisor_id`; si quien lo crea no tiene jefe, el
+   revisor queda vacío y lo revisa **administración** (cualquier usuario con
+   rol `admin`). El revisor, o un administrador, ve la sección **"Aprobación
+   del comunicado"** en el detalle, donde puede **aprobar** (subiendo la
+   versión final, `categoria = 'final'`) o **rechazar**, con un comentario
+   opcional. **Nadie aprueba su propio comunicado.** Se hace vía la función
+   `decidir_comunicado` (RPC) y solo sobre uno pendiente; un trigger revierte
+   cualquier cambio a `estado_aprobacion` hecho por otra persona, incluso si
+   edita la tabla por fuera de la app.
+3. Si lo rechazan, quien lo creó sube el borrador corregido y lo **reenvía a
+   revisión** (`reenviar_comunicado`): vuelve a quedar pendiente con el
+   **mismo número**.
+4. La decisión y el comentario quedan en el historial del radicado, igual que
    los cambios de área/estado.
 
-Por defecto **nadie** tiene `es_aprobador_comunicados`; se activa a mano por
-SQL (ver el bloque "Habilitar la aprobación de comunicados" al final de
-[`supabase/schema.sql`](supabase/schema.sql)), normalmente solo para la
-cuenta de Gerencia.
+El jefe de cada usuario lo asigna un administrador en **Administración**
+(columna "Jefe inmediato"). En el ERP de APL, *📬 Correspondencia → ⚙️ Áreas y
+usuarios* sugiere el jefe de cada persona según su cargo y área en el Perfil
+(`corr_jefes_perfil`). El permiso viejo `es_aprobador_comunicados` ya no se
+usa. Los cambios de base están en `supabase/cambios_desde_erp/` (sql/204 y
+sql/205 del ERP).
 
 ## 7. Seguridad (resumen)
 
@@ -159,12 +168,17 @@ cuenta de Gerencia.
   pertenece al área actual del radicado, quien lo creó, o un admin — esto se
   hace vía la función `reasignar_radicado` (RPC) o directamente por
   `update`, ambos caminos están protegidos por la misma política RLS.
-- Solo quien tiene `es_aprobador_comunicados` puede aprobar/rechazar un
-  comunicado o subir su versión final (`categoria = 'final'`) — protegido
-  tanto en la política de `radicado_adjuntos` como en un trigger sobre
-  `radicados` que revierte `estado_aprobacion` si lo cambia cualquier otra
-  persona.
-- Nadie puede auto-asignarse el rol `admin` ni cambiar su propia área: un
+- Solo el revisor del comunicado (el jefe inmediato de quien lo creó) o un
+  administrador, y nunca quien lo creó, puede aprobar/rechazar un comunicado
+  o subir su versión final (`categoria = 'final'`) — protegido con
+  `corr_puede_decidir` en la política de `radicado_adjuntos` y en un trigger
+  sobre `radicados` que revierte `estado_aprobacion` (y `revisor_id`) si lo
+  cambia cualquier otra persona. El revisor ve el comunicado, sus adjuntos y
+  su historial aunque sea de otra área.
+- Los adjuntos del bucket `adjuntos` solo los ve, sube o borra quien puede
+  gestionar ese radicado (ruta `<id del radicado>/<archivo>`).
+- Nadie puede auto-asignarse el rol `admin` ni cambiar su propia área ni su
+  jefe inmediato: un
   trigger en `profiles` revierte esos campos si quien edita no es admin. El
   alta de perfiles ocurre únicamente vía un trigger sobre `auth.users`, nunca
   por un `INSERT` directo del cliente.
@@ -219,11 +233,13 @@ en un escenario de Pabbly Connect u otra herramienta de automatización.
 10. Instala la PWA desde el navegador y ábrela en modo standalone.
 11. Desconecta la red y recarga: el shell debe seguir cargando desde caché;
     el banner de "sin conexión" debe aparecer.
-12. Habilita `es_aprobador_comunicados` para A por SQL. Como B: crea un
-    comunicado con un borrador adjunto (sale `2026-COM-0001`).
-13. Como B (sin el permiso): intenta aprobar/rechazar el comunicado por la
-    API directamente → debe fallar; no debe ver la sección de aprobación en
-    la app.
-14. Como A: entra al comunicado, sube la versión final y apruébalo → el
-    estado pasa a "Aprobado", el adjunto final queda marcado como tal, y el
-    historial registra la decisión con el comentario.
+12. Como A (admin): en Administración ponle a B un jefe inmediato C. Como B:
+    crea un comunicado con un borrador adjunto (sale `2026-COM-0001`); el
+    detalle dice "Lo revisa C".
+13. Como B: no ve botones de aprobar, y por la API `decidir_comunicado` falla
+    ("Nadie aprueba su propio comunicado"). Como otro usuario del área de B:
+    también falla.
+14. Como C: entra al comunicado (aunque sea de otra área), sube la versión
+    final y apruébalo → "Aprobado", el adjunto final queda marcado y el
+    historial registra la decisión con el comentario. (Si lo rechaza, B lo
+    reenvía y vuelve a pendiente con el mismo número.)

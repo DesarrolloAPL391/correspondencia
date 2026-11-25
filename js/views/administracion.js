@@ -16,6 +16,8 @@ export async function renderAdministracion() {
     showToast(err.message ?? 'Error al cargar administración', 'error');
     return;
   }
+  // Puede ser jefe: quien usa la correspondencia (tiene área o es administrador) o ya es jefe de alguien
+  const candidatosJefe = perfiles.filter((c) => c.area_id || c.rol === 'admin' || perfiles.some((p) => p.jefe_id === c.id));
 
   getAppContainer().innerHTML = `
     <h1>Administración</h1>
@@ -37,7 +39,7 @@ export async function renderAdministracion() {
     <h2>Usuarios</h2>
     <div class="table-scroll">
       <table class="tabla-usuarios">
-        <thead><tr><th>Nombre</th><th>Área</th><th>Rol</th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Área</th><th>Rol</th><th title="Revisa sus comunicados; sin jefe, los revisa administración">Jefe inmediato</th></tr></thead>
         <tbody>
           ${perfiles.map((p) => `
             <tr data-id="${escapeHtml(p.id)}">
@@ -53,11 +55,18 @@ export async function renderAdministracion() {
                   <option value="admin" ${p.rol === 'admin' ? 'selected' : ''}>admin</option>
                 </select>
               </td>
+              <td>
+                <select class="select-jefe-usuario">
+                  <option value="">(sin jefe: administración)</option>
+                  ${candidatosJefe.filter((c) => c.id !== p.id).map((c) => `<option value="${escapeHtml(c.id)}" ${c.id === p.jefe_id ? 'selected' : ''}>${escapeHtml(c.nombre_completo ?? '')}${c.areas?.nombre ? ` — ${escapeHtml(c.areas.nombre)}` : ''}</option>`).join('')}
+                </select>
+              </td>
             </tr>
           `).join('')}
         </tbody>
       </table>
     </div>
+    <p class="auth-card-subtitle" style="text-align:left;">Los comunicados los revisa el <strong>jefe inmediato</strong> de quien los crea (sin jefe, un administrador). En el ERP, «📬 Correspondencia → ⚙️ Áreas y usuarios» sugiere el jefe de cada uno según el cargo y el área del Perfil.</p>
   `;
 
   const formArea = document.getElementById('form-area');
@@ -104,6 +113,18 @@ export async function renderAdministracion() {
         showToast('Área actualizada', 'success');
       } catch (err) {
         showToast(err.message ?? 'No se pudo actualizar el área del usuario', 'error');
+      }
+    });
+  });
+
+  document.querySelectorAll('.select-jefe-usuario').forEach((select) => {
+    select.addEventListener('change', async () => {
+      const id = select.closest('tr').dataset.id;
+      try {
+        await updateProfileAdmin(id, { jefeId: select.value || null });
+        showToast(select.value ? 'Jefe inmediato actualizado' : 'Sin jefe: sus comunicados los revisa administración', 'success');
+      } catch (err) {
+        showToast(err.message ?? 'No se pudo actualizar el jefe inmediato', 'error');
       }
     });
   });

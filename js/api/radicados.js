@@ -47,7 +47,8 @@ export async function getRadicadoById(id) {
       *,
       area_actual:area_actual_id(id, nombre),
       area_origen:area_origen_id(id, nombre),
-      creador:creado_por(id, nombre_completo)
+      creador:creado_por(id, nombre_completo),
+      revisor:revisor_id(id, nombre_completo)
     `)
     .eq('id', id)
     .single();
@@ -91,16 +92,34 @@ export async function decidirComunicado(id, decision, comentario) {
   return data;
 }
 
-export async function contarRadicados() {
-  const { data, error } = await supabase.from('radicados').select('estado, tipo, estado_aprobacion').limit(1000);
+// Devuelve a revisión un comunicado RECHAZADO, con el mismo número (quien lo creó o un administrador)
+export async function reenviarComunicado(id, comentario) {
+  const { data, error } = await supabase.rpc('reenviar_comunicado', {
+    p_radicado_id: id,
+    p_comentario: comentario ?? null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+// Lo mismo que deja la base (corr_puede_decidir): decide quien revisa el comunicado (el jefe inmediato de quien lo
+// creó) o un administrador, y nunca quien lo creó.
+export function puedeDecidirComunicado(radicado, profile) {
+  return !!(radicado && profile && radicado.tipo === 'comunicado' && radicado.creado_por !== profile.id
+    && (radicado.revisor_id === profile.id || profile.rol === 'admin'));
+}
+
+export async function contarRadicados(profile) {
+  const { data, error } = await supabase.from('radicados').select('estado, tipo, estado_aprobacion, revisor_id, creado_por').limit(1000);
   if (error) throw error;
 
-  const resumen = { total: data.length, porEstado: {}, porTipo: {}, comunicadosPendientes: 0 };
+  const resumen = { total: data.length, porEstado: {}, porTipo: {}, comunicadosPendientes: 0, porRevisar: 0 };
   for (const row of data) {
     resumen.porEstado[row.estado] = (resumen.porEstado[row.estado] ?? 0) + 1;
     resumen.porTipo[row.tipo] = (resumen.porTipo[row.tipo] ?? 0) + 1;
     if (row.tipo === 'comunicado' && row.estado_aprobacion === 'pendiente') {
       resumen.comunicadosPendientes += 1;
+      if (puedeDecidirComunicado(row, profile)) resumen.porRevisar += 1;
     }
   }
   return resumen;

@@ -1,4 +1,4 @@
-import { getRadicadoById, listMovimientos, reasignarRadicado, decidirComunicado } from '../api/radicados.js';
+import { getRadicadoById, listMovimientos, reasignarRadicado, decidirComunicado, reenviarComunicado, puedeDecidirComunicado } from '../api/radicados.js';
 import { listAdjuntos, subirAdjunto, getSignedUrl, eliminarAdjunto } from '../api/adjuntos.js';
 import { listAreas } from '../api/areas.js';
 import { escapeHtml, formatFecha, formatEstado, formatTipo, formatEstadoAprobacion, formatMedio } from '../utils/format.js';
@@ -25,7 +25,6 @@ export async function renderDetalle({ id }) {
   getAppContainer().innerHTML = '<p>Cargando radicado...</p>';
 
   const { profile } = getState();
-  const puedeAprobar = !!profile?.es_aprobador_comunicados;
 
   let radicado, movimientos, adjuntos, areas;
   try {
@@ -40,6 +39,13 @@ export async function renderDetalle({ id }) {
     showToast(err.message ?? 'Error al cargar el radicado', 'error');
     return;
   }
+
+  // Un comunicado lo revisa el jefe inmediato de quien lo creó (o un administrador); nadie aprueba el suyo
+  const esComunicado = radicado.tipo === 'comunicado';
+  const puedeAprobar = puedeDecidirComunicado(radicado, profile);
+  const esMio = radicado.creado_por === profile?.id;
+  const quienRevisa = radicado.revisor_id ? (radicado.revisor?.nombre_completo ?? 'su jefe inmediato') : 'un administrador de la correspondencia';
+  const puedeReenviar = esComunicado && radicado.estado_aprobacion === 'rechazado' && (esMio || profile?.rol === 'admin');
 
   const seccion = SECCION[radicado.tipo] ?? { href: '#/radicados', texto: 'Todos', icono: '', medio: null };
   document.querySelectorAll('#nav a').forEach((link) => {
@@ -63,6 +69,9 @@ export async function renderDetalle({ id }) {
       <div><strong>Asunto:</strong> ${escapeHtml(radicado.asunto)}</div>
       ${radicado.observaciones ? `<div><strong>Observaciones:</strong> ${escapeHtml(radicado.observaciones)}</div>` : ''}
       <div><strong>Creado por:</strong> ${escapeHtml(radicado.creador?.nombre_completo ?? '')}</div>
+      ${esComunicado ? `<div><strong>Lo revisa:</strong> ${radicado.revisor_id
+        ? `${escapeHtml(quienRevisa)} <small>(jefe inmediato de quien lo creó)</small>`
+        : 'Administración <small>(quien lo creó no tenía jefe inmediato)</small>'}</div>` : ''}
     </section>
 
     <h2>Adjuntos</h2>
@@ -86,9 +95,29 @@ export async function renderDetalle({ id }) {
       <button type="submit">Subir adjunto</button>
     </form>
 
-    ${radicado.tipo === 'comunicado' && puedeAprobar ? `
-    <h2>Aprobación del comunicado</h2>
-    ${radicado.estado_aprobacion === 'pendiente' ? `
+    ${esComunicado ? `<h2>Aprobación del comunicado</h2>` : ''}
+    ${puedeReenviar ? `
+    <form id="form-reenviar" novalidate>
+      <p>Quedó rechazado (el motivo está en el historial). Sube el borrador corregido y reenvíalo: conserva el mismo número y lo revisa ${escapeHtml(quienRevisa)}.</p>
+      <label>Borrador corregido (opcional)</label>
+      <div id="dropzone-reenviar" class="dropzone">
+        ${dropzoneMarkup({ inputId: 'input-reenviar' })}
+      </div>
+      <ul id="lista-archivo-reenviar" class="lista-archivos-seleccionados"></ul>
+      <label>Comentario (opcional)<textarea name="comentario" rows="2"></textarea></label>
+      <button type="submit">↩️ Reenviar a revisión</button>
+    </form>
+    ` : ''}
+    ${esComunicado && !puedeReenviar && radicado.estado_aprobacion === 'pendiente' && !puedeAprobar ? `
+    <p>${esMio ? `Está esperando la revisión de ${escapeHtml(quienRevisa)}. Nadie aprueba su propio comunicado.`
+      : `Está pendiente. Lo revisa ${escapeHtml(quienRevisa)} (o un administrador de la correspondencia).`}</p>
+    ` : ''}
+    ${esComunicado && !puedeReenviar && radicado.estado_aprobacion !== 'pendiente' ? `
+    <p>Este comunicado ya fue marcado como <strong>${formatEstadoAprobacion(radicado.estado_aprobacion).toLowerCase()}</strong>.</p>
+    ` : ''}
+    ${esComunicado && puedeAprobar && radicado.estado_aprobacion === 'pendiente' ? `
+    <p>${radicado.revisor_id === profile?.id ? 'Te toca a ti: eres el jefe inmediato de quien lo creó.'
+      : `Lo revisa ${escapeHtml(quienRevisa)}; como administrador también puedes decidir.`}</p>
     <form id="form-aprobacion" novalidate>
       <label>Versión final del comunicado (PDF o Word)</label>
       <div id="dropzone-final" class="dropzone">
@@ -101,7 +130,6 @@ export async function renderDetalle({ id }) {
         <button type="submit" name="decision" value="rechazado" class="btn--secondary">Rechazar</button>
       </div>
     </form>
-    ` : `<p>Este comunicado ya fue marcado como <strong>${formatEstadoAprobacion(radicado.estado_aprobacion).toLowerCase()}</strong>.</p>`}
     ` : ''}
 
     <h2>Reasignar / cambiar estado</h2>
@@ -222,8 +250,11 @@ export async function renderDetalle({ id }) {
       botones.forEach((b) => { b.disabled = true; });
 
       try {
-        for (const file of archivos) {
-          await subirAdjunto(id, file, 'final');
+        // Rechazar no sube nada como «versión final»
+        if (decision === 'aprobado') {
+          for (const file of archivos) {
+            await subirAdjunto(id, file, 'final');
+          }
         }
         await decidirComunicado(id, decision, form.comentario.value.trim() || undefined);
         showToast(decision === 'aprobado' ? 'Comunicado aprobado' : 'Comunicado rechazado', 'success');
@@ -231,6 +262,34 @@ export async function renderDetalle({ id }) {
       } catch (err) {
         setFormError(form, err.message ?? 'No se pudo registrar la decisión');
         botones.forEach((b) => { b.disabled = false; });
+      }
+    });
+  }
+
+  if (puedeReenviar) {
+    const dropzoneReenviar = initDropzone({
+      zoneEl: document.getElementById('dropzone-reenviar'),
+      inputEl: document.getElementById('input-reenviar'),
+      listEl: document.getElementById('lista-archivo-reenviar'),
+      multiple: false,
+    });
+
+    document.getElementById('form-reenviar').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.target;
+      clearFormError(form);
+      const boton = form.querySelector('button[type="submit"]');
+      boton.disabled = true;
+      try {
+        for (const file of dropzoneReenviar.getFiles()) {
+          await subirAdjunto(id, file, 'borrador');
+        }
+        await reenviarComunicado(id, form.comentario.value.trim() || undefined);
+        showToast('Comunicado reenviado a revisión', 'success');
+        renderDetalle({ id });
+      } catch (err) {
+        setFormError(form, err.message ?? 'No se pudo reenviar el comunicado');
+        boton.disabled = false;
       }
     });
   }

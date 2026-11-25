@@ -7,6 +7,7 @@ import { escapeHtml } from '../utils/format.js';
 import { getAppContainer } from '../utils/dom.js';
 import { rules, setupValidation, setFormError, clearFormError } from '../utils/validation.js';
 import { initDropzone, dropzoneMarkup } from '../utils/dropzone.js';
+import { getState } from '../state.js';
 
 export async function renderRadicarForm({ tipo }) {
   if (tipo !== 'entrada' && tipo !== 'salida' && tipo !== 'comunicado') {
@@ -16,6 +17,9 @@ export async function renderRadicarForm({ tipo }) {
 
   const esComunicado = tipo === 'comunicado';
   const esSalida = tipo === 'salida';
+  // Quién revisa el comunicado: el jefe inmediato de quien lo crea (lo fija la base al guardar; sin jefe, administración)
+  const { profile } = getState();
+  const revisa = profile?.jefe ? (profile.jefe.nombre_completo || 'tu jefe inmediato') : '';
   const titulo = tipo === 'entrada' ? '📥 Radicar entrada' : esSalida ? '📤 Radicar salida' : '📣 Nuevo comunicado';
   const etiquetaContacto = tipo === 'entrada' ? 'Remitente' : 'Destinatario';
   const etiquetaArea = tipo === 'entrada' ? 'Área destino' : esSalida ? 'Área que radica' : 'Área que emite el comunicado';
@@ -70,7 +74,9 @@ export async function renderRadicarForm({ tipo }) {
         ${dropzoneMarkup({ inputId: 'input-adjuntos' })}
       </div>
       <ul id="lista-archivos-seleccionados" class="lista-archivos-seleccionados"></ul>
-      ${esComunicado ? '<p class="auth-card-subtitle" style="text-align:left;margin:0;">Gerencia revisará este borrador y montará la versión final aprobada.</p>' : ''}
+      ${esComunicado ? `<p class="auth-card-subtitle" style="text-align:left;margin:0;">${revisa
+        ? `Lo revisa tu jefe inmediato: <strong>${escapeHtml(revisa)}</strong>. Aprueba o rechaza el borrador y monta la versión final.`
+        : 'No tienes jefe inmediato asignado: lo revisa <strong>un administrador de la correspondencia</strong>.'} Nadie aprueba su propio comunicado.</p>` : ''}
       <button type="submit">${esComunicado ? 'Enviar para aprobación' : 'Radicar'}</button>
     </form>
   `;

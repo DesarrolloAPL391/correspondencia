@@ -2,7 +2,7 @@ import { startTour } from './utils/tour.js';
 
 // Súbelo cuando el menú o el flujo cambien lo suficiente como para que valga
 // la pena mostrarle el recorrido otra vez a quien ya lo había visto.
-const TOUR_VERSION = 'v2';
+const TOUR_VERSION = 'v3';
 
 function storageKey(profile) {
   return `correspondencia-tour-${TOUR_VERSION}-${profile?.id ?? 'anon'}`;
@@ -27,7 +27,7 @@ export function buildTourSteps(profile) {
     {
       selector: 'a[href="#/comunicados"]',
       title: 'Comunicados',
-      text: 'Cualquier área puede subir aquí el borrador de un comunicado (PDF o Word) para que Gerencia lo revise. Gerencia lo aprueba o lo rechaza y monta la versión final.',
+      text: 'Cualquier área puede subir aquí el borrador de un comunicado (PDF o Word). Se crea con su número consecutivo (2026-COM-0001) y lo revisa tu jefe inmediato (si no tienes, un administrador): lo aprueba o lo rechaza y monta la versión final. Si lo rechaza, lo corriges y lo reenvías con el mismo número.',
     },
     {
       selector: 'a[href="#/radicados"]',
@@ -36,13 +36,12 @@ export function buildTourSteps(profile) {
     },
   ];
 
-  if (profile?.es_aprobador_comunicados) {
-    steps.push({
-      selector: '#stat-comunicados-pendientes',
-      title: 'Aprobar comunicados',
-      text: 'Como Gerencia, aquí ves cuántos comunicados están "Por aprobar". Entra a uno pendiente para ver la sección "Aprobación del comunicado", donde subes la versión final y decides aprobar o rechazar.',
-    });
-  }
+  // La tarjeta «Por revisar» solo sale si eres jefe de alguien con comunicados pendientes o administrador
+  if (profile?.rol === 'admin' || document.getElementById('stat-comunicados-pendientes')) steps.push({
+    selector: '#stat-comunicados-pendientes',
+    title: 'Revisar comunicados',
+    text: 'Si eres jefe inmediato de alguien, aquí ves cuántos de sus comunicados te toca revisar ("Por revisar"). Entra a uno pendiente: en "Aprobación del comunicado" subes la versión final y decides aprobar o rechazar.',
+  });
 
   if (profile?.rol === 'admin') {
     steps.push({
