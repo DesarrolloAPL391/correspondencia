@@ -13,6 +13,7 @@ import { renderListado } from './views/listado.js';
 import { renderDetalle } from './views/detalle.js';
 import { renderAdministracion } from './views/administracion.js';
 import { launchTour } from './tourSteps.js';
+import { veEntradasSalidas } from './api/perfiles.js';
 
 function renderNav() {
   const nav = document.getElementById('nav');
@@ -25,8 +26,7 @@ function renderNav() {
 
   nav.innerHTML = `
     <a href="#/">Inicio</a>
-    <a href="#/entradas">Entradas</a>
-    <a href="#/salidas">Salidas</a>
+    ${veEntradasSalidas(profile) ? '<a href="#/entradas">Entradas</a> <a href="#/salidas">Salidas</a>' : ''}
     <a href="#/comunicados">Comunicados</a>
     <a href="#/radicados">Todos</a>
     ${profile?.rol === 'admin' ? '<a href="#/administracion">Administración</a>' : ''}

@@ -852,6 +852,58 @@ tbody tr:last-child td { border-bottom: none; }
 }
 .tour-actions button { padding: 0.5rem 0.95rem; font-size: 0.83rem; }
 
+/* sql/239: confirmación por correo, áreas alcanzadas, aprobación de la Gerencia y correos de los jefes */
+.aviso-corr {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  border-left: 4px solid var(--color-en_tramite);
+  background: color-mix(in srgb, var(--color-en_tramite) 9%, var(--color-surface));
+  font-size: 0.88rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.aviso-corr--alerta { border-left-color: var(--color-pendiente); background: color-mix(in srgb, var(--color-pendiente) 10%, var(--color-surface)); }
+.aviso-corr .quick-actions { margin: 0.6rem 0 0; }
+.form-2col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 1.15rem 1rem; }
+.areas-alcanzadas {
+  margin: 0;
+  min-width: 0;
+  padding: 0.6rem 0.9rem 0.85rem;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+.areas-alcanzadas legend { font-size: 0.85rem; font-weight: 600; color: var(--color-text-muted); padding: 0 0.3rem; }
+.areas-alcanzadas legend small { font-weight: 400; }
+.areas-alcanzadas.invalida { border-color: var(--color-danger); }
+.areas-alcanzadas .field-error { display: block; margin-top: 0.5rem; }
+label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+  color: var(--color-text);
+  cursor: pointer;
+}
+label.check input { width: 1.1rem; height: 1.1rem; margin: 0; padding: 0; flex: 0 0 auto; accent-color: var(--color-primary); }
+.check--todas { padding: 0.2rem 0 0.55rem; margin-bottom: 0.55rem; border-bottom: 1px dashed var(--color-border-strong); }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 0.45rem 1rem; }
+.n-correos { color: var(--color-success); font-weight: 600; }
+.sin-correo { color: var(--color-pendiente); font-weight: 600; }
+.dropzone--invalida { border-color: var(--color-danger); }
+.badge--sin-enviar { color: var(--color-pendiente); background: color-mix(in srgb, var(--color-pendiente) 14%, transparent); border-color: color-mix(in srgb, var(--color-pendiente) 30%, transparent); }
+a.stat-card--link { color: inherit; text-decoration: none; }
+.stat-card--alerta { border-color: color-mix(in srgb, var(--color-pendiente) 55%, transparent); background: color-mix(in srgb, var(--color-pendiente) 8%, var(--color-surface)); }
+#lista-areas li.area-admin { flex-direction: column; align-items: stretch; gap: 0.4rem; }
+.area-admin-h { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.correos-area { display: flex; gap: 0.5rem; align-items: center; }
+.correos-area input { flex: 1 1 auto; min-width: 0; padding: 0.45rem 0.65rem; font-size: 0.85rem; }
+.area-admin .sugerencia, .area-admin .sin-correo { font-size: 0.78rem; overflow-wrap: anywhere; }
+.area-admin .sugerencia { color: var(--color-text-muted); }
+#lista-areas .btn-usar-correo { padding: 0.1rem 0.45rem; font-size: 0.75rem; overflow-wrap: anywhere; text-align: left; }
+.tabla-usuarios label.check { white-space: nowrap; }
+
 @media (max-width: 600px) {
   .topbar { flex-direction: column; align-items: flex-start; }
   #nav .nav-user { margin-left: 0; padding-left: 0; border-left: none; }

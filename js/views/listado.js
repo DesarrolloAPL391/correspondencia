@@ -1,4 +1,6 @@
-import { listRadicados } from '../api/radicados.js';
+import { listRadicados, correoSinEnviar, nombresAreas } from '../api/radicados.js';
+import { puedeRadicar, veEntradasSalidas } from '../api/perfiles.js';
+import { getState } from '../state.js';
 import { listAreas } from '../api/areas.js';
 import { escapeHtml, formatFecha, formatEstado, formatTipo, formatEstadoAprobacion } from '../utils/format.js';
 import { showToast } from '../utils/toast.js';
@@ -32,7 +34,7 @@ const SECCIONES = {
   },
 };
 
-function columnasPara(conf) {
+function columnasPara(conf, areas) {
   return [
     { th: 'Número', td: (r) => `<a href="#/radicados/${r.id}">${escapeHtml(r.numero_radicado)}</a>` },
     ...(conf ? [] : [{ th: 'Tipo', td: (r) => formatTipo(r.tipo) }]),
@@ -42,11 +44,13 @@ function columnasPara(conf) {
       : []),
     { th: 'Asunto', td: (r) => escapeHtml(r.asunto) },
     { th: 'Área actual', td: (r) => escapeHtml(r.areas?.nombre ?? '') },
+    ...(conf === SECCIONES.comunicado ? [{ th: 'Áreas alcanzadas', td: (r) => escapeHtml(nombresAreas(r.areas_alcanzadas, areas) || '—') }] : []),
     {
       th: 'Estado',
       td: (r) => `
         <span class="badge badge--${r.estado}">${formatEstado(r.estado)}</span>
         ${r.tipo === 'comunicado' ? `<span class="badge badge--aprobacion-${r.estado_aprobacion}">${formatEstadoAprobacion(r.estado_aprobacion)}</span>` : ''}
+        ${correoSinEnviar(r) ? '<span class="badge badge--sin-enviar" title="El correo no ha salido: ábrelo para reenviarlo">📧 Sin enviar</span>' : ''}
       `,
     },
   ];
@@ -54,19 +58,28 @@ function columnasPara(conf) {
 
 export async function renderListado({ tipo } = {}) {
   const conf = SECCIONES[tipo] ?? null;
-  const columnas = columnasPara(conf);
+  const { profile } = getState();
+  // Entradas y salidas: solo quien radica (y administración) las ve (sql/239)
+  if ((tipo === 'entrada' || tipo === 'salida') && !veEntradasSalidas(profile)) {
+    getAppContainer().innerHTML = `<h1>${conf.titulo}</h1>
+      <p class="aviso-corr aviso-corr--alerta"><strong>📮 La correspondencia de entrada y salida la manejan solo las personas autorizadas.</strong>
+      Tu cuenta no la tiene.</p><p><a href="#/">← Volver al inicio</a></p>`;
+    return;
+  }
 
   let areas = [];
   try {
-    areas = await listAreas();
+    areas = await listAreas(false);
   } catch (err) {
     showToast(err.message ?? 'No se pudieron cargar las áreas', 'error');
   }
+  const columnas = columnasPara(conf, areas);
+  const puedeCrear = conf && (tipo === 'comunicado' || puedeRadicar(profile));
 
   getAppContainer().innerHTML = `
     <div class="seccion-header">
       <h1>${conf ? conf.titulo : 'Radicados'}</h1>
-      ${conf ? `<a class="btn" href="${conf.crear.href}">${conf.crear.texto}</a>` : ''}
+      ${puedeCrear ? `<a class="btn" href="${conf.crear.href}">${conf.crear.texto}</a>` : ''}
     </div>
     <form id="filtros" class="filtros">
       <input type="text" name="texto" placeholder="${conf ? conf.placeholder : 'Buscar por asunto, remitente, destinatario o número'}">
@@ -86,7 +99,7 @@ export async function renderListado({ tipo } = {}) {
       </select>
       <select name="area_id">
         <option value="">Todas las áreas</option>
-        ${areas.map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.nombre)}</option>`).join('')}
+        ${areas.map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.nombre)}${a.activo ? '' : ' (inactiva)'}</option>`).join('')}
       </select>
       <button type="submit">Filtrar</button>
     </form>
