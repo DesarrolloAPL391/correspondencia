@@ -8,9 +8,10 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
 export const nuevoId = uuid;
 
-// La ruta en el almacenamiento va sin tildes ni símbolos (los rechaza); el nombre real queda en la tabla
+// La ruta en el almacenamiento va sin tildes ni símbolos (los rechaza); el nombre real queda en la tabla.
+// Los puntos seguidos («incapacidades..pdf») quedan en uno: corr_radicar rechaza toda ruta con «..»
 export async function subirArchivo(radicadoId, file) {
-  const limpio = String(file.name || 'archivo').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').slice(-80) || 'archivo';
+  const limpio = String(file.name || 'archivo').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').replace(/\.{2,}/g, '.').slice(-80) || 'archivo';
   const ruta = `${radicadoId}/${uuid()}-${limpio}`;
   const { error } = await supabase.storage.from(BUCKET).upload(ruta, file, { contentType: file.type || 'application/octet-stream' });
   if (error) throw error;
